@@ -13,7 +13,6 @@ object Z {
     val Secondary = Color(0xFF211B30)
     val MutedFg = Color(0xFF918AAB)
     val Border = Color(0xFF352C4E)
-    val Accent = Color(0xFFFBD530)
     val Bird = Color(0xFFFFFF11)
     val Dino = Color(0xFFB98CFF)
     val Pong = Color(0xFFFF6600)

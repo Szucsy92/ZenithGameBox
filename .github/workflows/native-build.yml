@@ -1,7 +1,6 @@
-name: Natív build – Zenith GameBox (Android APK és iOS IPA)
+name: Zenith GameBox build
 
-# A native/android (Kotlin + Compose) és a native/ios (SwiftUI) forrásokból épít.
-# Ez az egyetlen hivatalos build- és release-folyamat Androidra és iOS-re.
+# Minden main-re érkező commit után (vagy kézzel) APK-t és IPA-t épít, és kiadást készít belőlük.
 on:
   workflow_dispatch:
   push:
@@ -18,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-build-${{ github.ref }}
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -48,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Forráshiba-ellenőrzés (literális \n a kódban)
+      - name: Forrás ellenőrzése
         run: |
           if grep -rnF '\n' --include=*.kt --include=*.swift native | grep -vE '"[^"]*\\n[^"]*"'; then
             echo "::error::Literális \\n szekvencia a forrásban (sortörés helyett)."; exit 1
@@ -59,12 +58,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # Nincs gradlew a repóban, ezért a Gradle-t az action telepíti (AGP 8.9.2 ≥ Gradle 8.11.1).
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
 
-      - name: Aláírókulcs előkészítése (ha van)
+      - name: Aláírókulcs
         id: ks
         env:
           KS_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -78,11 +76,11 @@ jobs:
             echo "ANDROID_KEYSTORE_FILE=$KS_FILE" >> "$GITHUB_ENV"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Nincs Android aláírókulcs – aláíratlan Release APK készül, debug build nélkül."
+            echo "::notice::Nincs aláírókulcs, aláíratlan APK készül."
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Natív Android release APK
+      - name: Android APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -93,21 +91,21 @@ jobs:
           APK=$(find native/android/app/build/outputs/apk/release -name '*.apk' | head -n1)
           test -n "$APK"
           mkdir -p out
-          cp "$APK" "out/zenith-gamebox-native-${BUILD_STAMP}.apk"
+          cp "$APK" "out/zenith-gamebox-${BUILD_STAMP}.apk"
           if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
             APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner | sort -V | tail -n1)
-            "$APKSIGNER" verify --verbose "out/zenith-gamebox-native-${BUILD_STAMP}.apk"
+            "$APKSIGNER" verify --verbose "out/zenith-gamebox-${BUILD_STAMP}.apk"
           else
-            echo "::notice::A release APK aláíratlan; nincs debug build."
+            echo "::notice::Az APK aláíratlan."
           fi
 
-      - name: Kulcs törlése a futtatóról
+      - name: Kulcs törlése
         if: always()
         run: rm -f "$RUNNER_TEMP/zenith.keystore"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: native-android-apk
+          name: android-apk
           path: out/*.apk
           if-no-files-found: error
 
@@ -123,10 +121,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xcode verzió
-        run: xcodebuild -version
-
-      - name: Aláíratlan IPA készítése
+      - name: iOS IPA
         working-directory: native/ios
         run: |
           set -euo pipefail
@@ -143,16 +138,16 @@ jobs:
           test -d "$APP"
           mkdir -p "$RUNNER_TEMP/ipa/Payload" "$GITHUB_WORKSPACE/out"
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/zenith-gamebox-native-${BUILD_STAMP}.ipa" Payload)
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/zenith-gamebox-${BUILD_STAMP}.ipa" Payload)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: native-ios-ipa
+          name: ios-ipa
           path: out/*.ipa
           if-no-files-found: error
 
   release:
-    # Csak kézi indításnál vagy main-re pusholáskor, ha az Android-build sikeres (az iOS IPA akkor kerül mellé, ha az is elkészült).
+    # Sikeres Android build után (az IPA csak akkor kerül mellé, ha elkészült).
     if: ${{ always() && needs.android.result == 'success' && github.event_name != 'pull_request' }}
     needs: [stamp, android, ios]
     runs-on: ubuntu-latest
@@ -166,11 +161,10 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           # A címke végi szám az APK versionCode-ja: az alkalmazáson belüli frissítés ezzel hasonlít.
-          tag_name: native-${{ needs.stamp.outputs.stamp }}-${{ needs.stamp.outputs.code }}
-          name: Natív build ${{ needs.stamp.outputs.version }}
+          tag_name: build-${{ needs.stamp.outputs.stamp }}-${{ needs.stamp.outputs.code }}
+          name: Zenith GameBox ${{ needs.stamp.outputs.version }}
           prerelease: false
           make_latest: true
           body: |
-            Zenith GameBox natív (Kotlin/SwiftUI) build · ${{ needs.stamp.outputs.version }}
-            Android: natív Release APK (kulcs esetén aláírt, különben aláíratlan; debug build nincs). iOS: natív Release IPA aláíratlan – telepítés előtt Apple-aláírás szükséges.
+            ${{ needs.stamp.outputs.version }} · Android APK (az app magától frissít) · iOS IPA (aláíratlan)
           files: out/*

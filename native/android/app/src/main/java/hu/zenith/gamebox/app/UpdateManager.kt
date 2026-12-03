@@ -15,7 +15,7 @@ import java.net.URL
 data class UpdateInfo(val versionCode: Long, val versionName: String, val apkUrl: String, val size: Long)
 
 /**
- * Frissítés a GitHub Releases-ről (OTA). A CI a kiadás címkéjét `native-<dátum>-<verziókód>` formában készíti,
+ * Frissítés a GitHub Releases-ről (OTA). A CI a kiadás címkéjét `build-<dátum>-<verziókód>` formában készíti,
  * a címke végi szám egyben az APK versionCode-ja (a 2020-01-01 óta eltelt másodpercek), így a telepített verzióval hasonlítható össze.
  * A repó neve buildkor a GITHUB_REPOSITORY változóból kerül a BuildConfig-ba (helyi buildnél üres: nincs ellenőrzés).
  * A játékok működéséhez hálózat nem kell: internet nélkül az ellenőrzés csendben kimarad.
