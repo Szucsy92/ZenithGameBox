@@ -121,6 +121,9 @@ abstract class TermGame(val W: Int, val H: Int) {
 
     /** Ha igaz, a vászon koppintása közvetlenül cellára (oszlop, sor) érkezik. */
     open val usesTapAt: Boolean = false
+
+    /** Ha igaz, a játékot a felület saját vásznon rajzolja (a karakterrács nem használt). */
+    open val customBoard: Boolean = false
     open fun tapAt(col: Int, row: Int) {}
 }
 

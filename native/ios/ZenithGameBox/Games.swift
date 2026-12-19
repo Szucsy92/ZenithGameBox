@@ -570,87 +570,108 @@ final class Snake: TermGame {
 
 // MARK: - Memory
 
+/// Választható pályaméretek: oszlop×sor (mindegyik páros lapszámú).
+let MEMORY_SIZES = ["2x3", "3x4", "4x4", "4x5", "5x6", "6x6"]
+let MEMORY_DEFAULT_SIZE = "4x4"
+func memorySizeLabel(_ v: String) -> String { v.replacingOccurrences(of: "x", with: "×") }
+
+/// Memória (párkereső). A lapokat a felület saját vásznon rajzolja (customBoard); W = oszlopok, H = sorok száma.
 final class Memory: TermGame {
     private let best: Int
-    private let BG = hex("#14051f"), BORDER = hex("#af87ff"), GLOW = hex("#d787ff"), BACK = hex("#5f2f9f")
-    private let MATCH = hex("#d787ff"), CUR = hex("#ffffff"), HUDC = hex("#ffd7ff"), WHITE = hex("#ffffff"), BLACK = hex("#000000")
-    private let SYMBOLS = ["▲", "●", "♥", "♦", "♣", "♠", "★", "◆"]
-    private let COLORS: [Color] = ["#00ffff", "#ffff00", "#ff3355", "#55ff55", "#ff5f00", "#5fd7ff", "#ffd7ff", "#af87ff"].map { hex($0) }
-    private let cardW = 12, cardH = 4
-    private var deck: [Int] = (Array(0..<8) + Array(0..<8)).shuffled()
-    private var shown = [Bool](repeating: false, count: 16)
-    private var done = [Bool](repeating: false, count: 16)
-    private var open: [Int] = []
+    let cols: Int
+    let rows: Int
+    private let count: Int
+    private let pairs: Int
+    /// A pár sorszáma (0..<pairs) laponként.
+    private let deck: [Int]
+    /// Párhoz tartozó alakzat: minden játékban más, véletlen kiválasztás a 18-ból.
+    private let kinds: [Int]
+    private var shown: [Bool]
+    private var done: [Bool]
+    private var flip: [Double]
+    private var opened: [Int] = []
     private var wait = 0
-    private var cur = 0
+    private(set) var cursor = 0
     private var moves = 0
 
-    init(_ o: GameOpts) { best = o.best; super.init(4 * (12 + 2) + 2, 4 * (4 + 1) - 1) }
+    init(_ o: GameOpts) {
+        let v = MEMORY_SIZES.contains(o.opts["size"] ?? "") ? (o.opts["size"] ?? MEMORY_DEFAULT_SIZE) : MEMORY_DEFAULT_SIZE
+        let p = v.split(separator: "x").compactMap { Int($0) }
+        let c = p[0], r = p[1]
+        let n = c * r
+        best = o.best
+        cols = c
+        rows = r
+        count = n
+        pairs = n / 2
+        deck = (0..<(n / 2)).flatMap { [$0, $0] }.shuffled()
+        kinds = Array((0..<MemoryShapes.count).shuffled().prefix(n / 2))
+        shown = [Bool](repeating: false, count: n)
+        done = [Bool](repeating: false, count: n)
+        flip = [Double](repeating: 0, count: n)
+        super.init(c, r)
+    }
+
+    override var customBoard: Bool { true }
 
     override var score: Double {
-        get { Double(max(0, 100 - moves * 2)) }
+        get { Double(max(0, 100 - Int((16.0 / Double(pairs) * Double(moves)).rounded()))) }
         set { }
     }
 
-    override var usesTapAt: Bool { true }
+    // --- a rajzoló által olvasott állapot ---
+    func cardFlip(_ i: Int) -> Double { flip[i] }
+    func cardShape(_ i: Int) -> Int { kinds[deck[i]] }
+    func cardColor(_ i: Int) -> Int { deck[i] }
+    func cardDone(_ i: Int) -> Bool { done[i] }
 
-    private func flip(_ i: Int) {
-        if i < 0 || i > 15 { return }
+    private func flipCard(_ i: Int) {
+        if i < 0 || i >= count { return }
         if wait != 0 || done[i] || shown[i] { return }
-        shown[i] = true; open.append(i)
-        if open.count == 2 {
+        shown[i] = true; opened.append(i)
+        if opened.count == 2 {
             moves += 1
-            let a = open[0], b = open[1]
+            let a = opened[0], b = opened[1]
             if deck[a] == deck[b] {
-                done[a] = true; done[b] = true; open = []
+                done[a] = true; done[b] = true; opened = []
                 if !done.contains(false) { over = true }
             } else {
-                wait = 45
+                wait = 40
             }
         }
     }
 
-    private func x0(_ c: Int) -> Int { 1 + c * (cardW + 2) }
-    private func y0(_ r: Int) -> Int { 1 + r * (cardH + 1) }
-
     override func dir(_ dx: Int, _ dy: Int) {
-        cur = (((cur / 4) + dy + 4) % 4) * 4 + ((cur % 4) + dx + 4) % 4
+        cursor = (((cursor / cols) + dy + rows) % rows) * cols + ((cursor % cols) + dx + cols) % cols
     }
 
-    override func press() { flip(cur) }
+    override func press() { flipCard(cursor) }
 
+    override var usesTapAt: Bool { true }
+
+    /// A felület kártya-koordinátát ad (oszlop, sor), nem rácscellát.
     override func tapAt(_ col: Int, _ row: Int) {
-        let c = Int((Double(col - 1) / Double(cardW + 2)).rounded(.down))
-        let r = Int((Double(row - 1) / Double(cardH + 1)).rounded(.down))
-        if c >= 0 && c < 4 && r >= 0 && r < 4 { cur = r * 4 + c; flip(cur) }
+        if col >= 0 && col < cols && row >= 0 && row < rows { cursor = row * cols + col; flipCard(cursor) }
     }
 
     override func tick() {
         if wait != 0 {
             wait -= 1
-            if wait == 0 { for i in open { shown[i] = false }; open = [] }
+            if wait == 0 { for i in opened { shown[i] = false }; opened = [] }
+        }
+        for i in 0..<count {
+            let target: Double = (shown[i] || done[i]) ? 1 : 0
+            let f = flip[i]
+            flip[i] = f < target ? min(target, f + 0.13) : (f > target ? max(target, f - 0.13) : f)
         }
     }
 
-    override func draw(_ g: Grid) {
-        g.frame(W, H, BORDER, GLOW, BG)
-        for i in 0..<16 {
-            let c = i % 4, r = i / 4
-            let face = shown[i] || done[i]
-            let col = done[i] ? MATCH : (face ? COLORS[deck[i]] : BACK)
-            for y in 0..<cardH { g.inner(x0(c), y0(r) + y, face ? rep("▒", cardW) : rep("▓", cardW), col) }
-            if face { g.inner(x0(c) + cardW / 2 - 1, y0(r) + 1, SYMBOLS[deck[i]] + " ", WHITE, bg: BLACK) }
-            if i == cur && started {
-                g.inner(x0(c) - 1, y0(r), "▶", CUR)
-                g.inner(x0(c) + cardW, y0(r) + cardH - 1, "◀", CUR)
-            }
-        }
-        if !started { g.center(H / 2, " TAP TO START ", WHITE, W) }
-        if over { g.center(H / 2, " KÉSZ! \(moves) LÉPÉS ", WHITE, W) }
-    }
+    override func draw(_ g: Grid) {}
 
     override func hud() -> [Seg] {
+        let hudc = hex("#ffd7ff")
         let s = Int(score)
-        return [Seg(t: " LÉPÉS: \(moves)   PONT: \(s)   BEST: \(max(best, s))", c: HUDC)]
+        if !started { return [Seg(t: " Válassz méretet, majd koppints egy lapra!", c: hudc)] }
+        return [Seg(t: " LÉPÉS: \(moves)   PONT: \(s)   BEST: \(max(best, s))", c: hudc)]
     }
 }

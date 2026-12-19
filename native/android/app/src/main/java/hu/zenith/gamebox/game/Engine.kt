@@ -32,5 +32,8 @@ val GAMES: List<GameDef> = listOf(
         listOf(OptDef("skin", "Block Skin", JUMP_SKINS.mapIndexed { i, c -> OptChoice((i + 1).toString(), "██", hex(c)) })),
     ),
     GameDef("snake", "ZENITH SNAKE", { o -> Snake(o) }, emptyList()),
-    GameDef("memory", "ZENITH MEMORY", { o -> Memory(o) }, emptyList()),
+    GameDef(
+        "memory", "ZENITH MEMORY", { o -> Memory(o) },
+        listOf(OptDef("size", "Size", MEMORY_SIZES.map { OptChoice(it, memorySizeLabel(it)) })),
+    ),
 )

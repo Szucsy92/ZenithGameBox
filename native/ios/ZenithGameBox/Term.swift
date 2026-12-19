@@ -140,6 +140,8 @@ class TermGame {
     func press() {}
     /// Ha igaz, a vászon koppintása közvetlenül cellára (oszlop, sor) érkezik.
     var usesTapAt: Bool { false }
+    /// Ha igaz, a játékot a felület saját vásznon rajzolja (a karakterrács nem használt).
+    var customBoard: Bool { false }
     func tapAt(_ col: Int, _ row: Int) {}
 }
 
@@ -183,7 +185,9 @@ let GAMES: [GameDef] = [
         OptDef(key: "skin", label: "Block Skin", choices: JUMP_SKINS.enumerated().map { OptChoice(value: String($0.offset + 1), label: "██", color: hex($0.element)) }),
     ]),
     GameDef(id: "snake", name: "ZENITH SNAKE", make: { Snake($0) }, options: []),
-    GameDef(id: "memory", name: "ZENITH MEMORY", make: { Memory($0) }, options: []),
+    GameDef(id: "memory", name: "ZENITH MEMORY", make: { Memory($0) }, options: [
+        OptDef(key: "size", label: "Size", choices: MEMORY_SIZES.map { OptChoice(value: $0, label: memorySizeLabel($0)) }),
+    ]),
 ]
 
 func inkOf(_ id: String) -> Color {

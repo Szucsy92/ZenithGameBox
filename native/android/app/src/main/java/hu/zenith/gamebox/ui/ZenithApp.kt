@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -84,6 +86,9 @@ import hu.zenith.gamebox.game.CW
 import hu.zenith.gamebox.game.GAMES
 import hu.zenith.gamebox.game.GameDef
 import hu.zenith.gamebox.game.GameOpts
+import hu.zenith.gamebox.game.MEMORY_DEFAULT_SIZE
+import hu.zenith.gamebox.game.Memory
+import hu.zenith.gamebox.game.memorySizeLabel
 import hu.zenith.gamebox.game.Grid
 import hu.zenith.gamebox.game.Seg
 import hu.zenith.gamebox.game.TermGame
@@ -128,10 +133,13 @@ private fun ConsolePage(
     val ld = LocalLayoutDirection.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val small = maxWidth <= 380.dp
-        val padT = maxOf(if (small) 12.dp else 24.dp, ins.calculateTopPadding())
-        val padB = maxOf(if (small) 16.dp else 24.dp, ins.calculateBottomPadding())
-        val padL = maxOf(if (small) 8.dp else 16.dp, ins.calculateLeftPadding(ld))
-        val padR = maxOf(if (small) 8.dp else 16.dp, ins.calculateRightPadding(ld))
+        val playing = if (selected == null) null else GAMES.getOrNull(selected)
+        // A memóriajátéknál szinte teljes képernyős a konzol: kisebb margó, nincs cím és jelmondat.
+        val full = playing?.id == "memory"
+        val padT = maxOf(if (full) 6.dp else if (small) 12.dp else 24.dp, ins.calculateTopPadding())
+        val padB = maxOf(if (full) 6.dp else if (small) 16.dp else 24.dp, ins.calculateBottomPadding())
+        val padL = maxOf(if (full) 6.dp else if (small) 8.dp else 16.dp, ins.calculateLeftPadding(ld))
+        val padR = maxOf(if (full) 6.dp else if (small) 8.dp else 16.dp, ins.calculateRightPadding(ld))
         val availW = maxWidth - padL - padR
         val availH = maxHeight - padT - padB
         val gap = if (small) 10.dp else 12.dp
@@ -139,14 +147,14 @@ private fun ConsolePage(
         // a képernyő 3:4 arányú; ha nem fér el magasságban, a konzol keskenyebb lesz.
         val fixed = 40.dp + 16.dp + gap + gap + 40.dp + 116.dp
         val byHeight = 40.dp + (availH - fixed) * 0.75f
-        val hw = minOf(480.dp, availW, byHeight).coerceAtLeast(220.dp)
+        val hw = if (full) availW else minOf(480.dp, availW, byHeight).coerceAtLeast(220.dp)
 
         Column(
             modifier = Modifier.fillMaxSize().padding(start = padL, end = padR, top = padT, bottom = padB),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!full) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Image(
                     bitmap = ImageBitmap.imageResource(R.drawable.zenith_icon),
                     contentDescription = null,
@@ -158,13 +166,13 @@ private fun ConsolePage(
                     fontWeight = FontWeight.Bold, fontFamily = Z.Term, textAlign = TextAlign.Center,
                 )
             }
-            Handheld(hw = hw, small = small) {
-                val def = if (selected == null) null else GAMES.getOrNull(selected)
+            Handheld(hw = hw, small = small, full = full) {
+                val def = playing
                 if (def != null) {
                     PlayerScreen(def = def, prefs = prefs, vibrate = vibrate, onExit = { onSelect(null) })
                 } else {
                     Screen {
-                        val best = remember { GAMES.map { prefs.best(it.id) } }
+                        val best = remember { GAMES.map { prefs.best(bestIdFor(it, loadOpts(it, prefs))) } }
                         GameMenu(cursor = cursor, best = best, onHover = onCursor, onPick = { onSelect(it) })
                     }
                     ConsoleControls(
@@ -174,7 +182,7 @@ private fun ConsolePage(
                     )
                 }
             }
-            Text("Life is a game...", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
+            if (!full) Text("Life is a game...", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
         }
     }
 }
@@ -197,24 +205,26 @@ private fun Modifier.softGlow(color: Color, extent: Dp, corner: Dp, peak: Float)
 }
 
 @Composable
-private fun Handheld(hw: Dp, small: Boolean, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(44.dp)
+private fun Handheld(hw: Dp, small: Boolean, full: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val corner = if (full) 28.dp else 44.dp
+    val shape = RoundedCornerShape(corner)
     Column(
         modifier = Modifier
             .width(hw)
-            .softGlow(Z.Primary, 28.dp, 44.dp, 0.32f)
+            .then(if (full) Modifier.fillMaxHeight() else Modifier)
+            .softGlow(Z.Primary, if (full) 14.dp else 28.dp, corner, 0.32f)
             .clip(shape)
             .background(Z.Card)
-            .border(4.dp, Z.Primary, shape)
-            .padding(if (small) 10.dp else 14.dp),
+            .border(if (full) 3.dp else 4.dp, Z.Primary, shape)
+            .padding(if (full) 8.dp else if (small) 10.dp else 14.dp),
     ) { content() }
 }
 
 @Composable
-private fun Screen(content: @Composable () -> Unit) {
+private fun Screen(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Box(
-        Modifier.fillMaxWidth().clip(shape).background(Z.Background).border(2.dp, Z.Border, shape).padding(2.dp),
+        modifier.fillMaxWidth().clip(shape).background(Z.Background).border(2.dp, Z.Border, shape).padding(2.dp),
     ) { content() }
 }
 
@@ -348,7 +358,7 @@ private class PlayerState(opts: Map<String, String>) {
     var hud by mutableStateOf<List<Seg>>(emptyList())
     var opts by mutableStateOf(opts)
     var aspect by mutableFloatStateOf(60f * CW / (21f * CH))
-    var game: TermGame? = null
+    var game by mutableStateOf<TermGame?>(null)
     var canvasW = 0f
 }
 
@@ -358,15 +368,23 @@ private fun loadOpts(def: GameDef, prefs: Prefs): Map<String, String> =
         d.key to (if (!stored.isNullOrEmpty()) stored else (d.choices.firstOrNull()?.value ?: ""))
     }
 
+/** A rekord kulcsa: a memóriánál pályaméretenként külön (a 4×4 a régi kulcsot használja tovább). */
+private fun bestIdFor(def: GameDef, opts: Map<String, String>): String {
+    if (def.id != "memory") return def.id
+    val size = opts["size"]?.takeIf { it.isNotEmpty() } ?: MEMORY_DEFAULT_SIZE
+    return if (size == MEMORY_DEFAULT_SIZE) def.id else "memory_$size"
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long) -> Unit, onExit: () -> Unit) {
+private fun ColumnScope.PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long) -> Unit, onExit: () -> Unit) {
     val st = remember(def) { PlayerState(loadOpts(def, prefs)) }
     val holder = remember(def) { GridHolder() }
 
     // A játék (újra)létrehozása indításkor, újraindításkor és a beállítás-képernyőn tett választáskor.
     LaunchedEffect(def, st.opts, st.run) {
-        val best = prefs.best(def.id)
+        val bestId = bestIdFor(def, st.opts)
+        val best = prefs.best(bestId)
         val gm = def.make(GameOpts(best, st.opts, vibrate))
         if (st.phase == Phase.PLAY) gm.start()
         st.game = gm
@@ -386,7 +404,7 @@ private fun PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long) -> Unit, on
                 if (overAt == 0.0) {
                     overAt = t
                     val sc = gm.score.toInt()
-                    if (sc > best) prefs.setBest(def.id, sc)
+                    if (sc > best) prefs.setBest(bestId, sc)
                 } else if (t - overAt > 800) st.phase = Phase.OVER
             }
             gm.draw(grid)
@@ -415,7 +433,27 @@ private fun PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long) -> Unit, on
         gm.drag((dx * (gm.W + 2) / st.canvasW).toDouble())
     }
 
-    Screen {
+    fun memoryTap(c: Int, r: Int) {
+        val gm = st.game as? Memory ?: return
+        if (st.phase == Phase.OVER || gm.over) { st.phase = Phase.PLAY; st.run += 1; return }
+        if (c !in 0 until gm.cols || r !in 0 until gm.rows) return
+        if (st.phase == Phase.SETUP) { st.phase = Phase.PLAY; gm.start() }
+        gm.tapAt(c, r)
+    }
+
+    fun memorySize(v: String) {
+        if (st.opts["size"] == v) return
+        prefs.setOpt(def.id, "size", v)
+        st.phase = Phase.SETUP
+        st.opts = st.opts + ("size" to v)
+    }
+
+    if (def.id == "memory") MemoryScreen(
+        def = def, st = st, holder = holder,
+        onCard = { c, r -> memoryTap(c, r) },
+        onSize = { memorySize(it) },
+        modifier = Modifier.weight(1f),
+    ) else Screen {
         Column(
             modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
         ) {
@@ -530,6 +568,77 @@ private fun PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long) -> Unit, on
             if (gm != null && st.phase == Phase.PLAY && !gm.over) gm.press()
         },
     )
+}
+
+@Composable
+private fun MemoryScreen(
+    def: GameDef,
+    st: PlayerState,
+    holder: GridHolder,
+    onCard: (Int, Int) -> Unit,
+    onSize: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val gm = st.game as? Memory
+    Screen(modifier = modifier.fillMaxHeight()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(def.name, color = inkOf(def.id), fontSize = 12.sp, fontFamily = Z.Term)
+            Text(
+                text = buildAnnotatedString {
+                    for (sg in st.hud) {
+                        if (sg.c != null) withStyle(SpanStyle(color = Color(sg.c))) { append(sg.t) } else append(sg.t)
+                    }
+                },
+                color = Z.Foreground, fontSize = 10.sp, fontFamily = Z.Term,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+            // Pályaméret (oszlop×sor)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val current = st.opts["size"] ?: MEMORY_DEFAULT_SIZE
+                for (c in def.options.firstOrNull()?.choices.orEmpty()) {
+                    val chosen = current == c.value
+                    val bs = RoundedCornerShape(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                            .clip(bs)
+                            .background(if (chosen) Z.Secondary else Z.Background)
+                            .border(2.dp, if (chosen) Z.Primary else Z.Border, bs)
+                            .clickable { onSize(c.value) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            memorySizeLabel(c.value), color = if (chosen) Z.Foreground else Z.MutedFg,
+                            fontSize = 12.sp, fontFamily = Z.Term, fontWeight = FontWeight.Medium, maxLines = 1,
+                        )
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp)) {
+                if (gm != null) {
+                    MemoryBoard(gm, holder, onCard, Modifier.fillMaxSize())
+                    if (st.phase == Phase.OVER || gm.over) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            val ps = RoundedCornerShape(16.dp)
+                            Column(
+                                modifier = Modifier
+                                    .clip(ps)
+                                    .background(Z.Background.copy(alpha = 0.9f))
+                                    .border(2.dp, Z.Primary, ps)
+                                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text("KÉSZ!", color = Z.Foreground, fontSize = 22.sp, fontFamily = Z.Term, fontWeight = FontWeight.Bold)
+                                Text("Koppints az új játékhoz", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

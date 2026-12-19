@@ -292,13 +292,20 @@ final class GameRunner {
         makeGame()
     }
 
+    /// A rekord kulcsa: a memóriánál pályaméretenként külön (a 4×4 a régi kulcsot használja tovább).
+    private var bestKey: String {
+        if def.id != "memory" { return def.id }
+        let size = opts["size"] ?? ""
+        return (size.isEmpty || size == MEMORY_DEFAULT_SIZE || !MEMORY_SIZES.contains(size)) ? def.id : "memory_\(size)"
+    }
+
     private func notify() {
         let p = phase
         DispatchQueue.main.async { self.onPhase?(p) }
     }
 
     func makeGame() {
-        best = UserDefaults.standard.integer(forKey: "zenith_\(def.id)_hs")
+        best = UserDefaults.standard.integer(forKey: "zenith_\(bestKey)_hs")
         let gm = def.make(GameOpts(best: best, opts: opts, vibrate: {
             UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
         }))
@@ -332,7 +339,7 @@ final class GameRunner {
             if overAt == 0 {
                 overAt = now
                 let sc = Int(gm.score)
-                if sc > best { UserDefaults.standard.set(sc, forKey: "zenith_\(def.id)_hs") }
+                if sc > best { UserDefaults.standard.set(sc, forKey: "zenith_\(bestKey)_hs") }
             } else if (now - overAt) * 1000 > 800 {
                 phase = .over
                 notify()
@@ -340,6 +347,22 @@ final class GameRunner {
         }
         gm.draw(grid)
         hud = gm.hud()
+    }
+
+    // Memória: kártyára koppintás (oszlop, sor) és pályaméret-váltás
+    func memoryTap(_ c: Int, _ r: Int) {
+        guard let gm = game as? Memory else { return }
+        if phase == .over || gm.over { restart(); return }
+        if c < 0 || c >= gm.cols || r < 0 || r >= gm.rows { return }
+        if phase == .setup { phase = .play; gm.start(); notify() }
+        gm.tapAt(c, r)
+    }
+
+    func setSize(_ v: String) {
+        if opts["size"] == v { return }
+        phase = .setup
+        setOpt("size", v)
+        notify()
     }
 
     // Vászon-érintés
@@ -413,6 +436,80 @@ struct PlayerView: View {
     }
 
     var body: some View {
+        if def.id == "memory" { memoryBody } else { standardBody }
+    }
+
+    private var memoryBody: some View {
+        VStack(spacing: 0) {
+            TimelineView(.animation) { tl in
+                let now = tl.date.timeIntervalSinceReferenceDate
+                let _ = runner.advance(now)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(def.name)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(inkOf(def.id))
+                    hudText(runner.hud)
+                        .font(.system(size: 10, design: .monospaced))
+                        .padding(.top, 4).padding(.bottom, 8)
+                    // Pályaméret (oszlop×sor)
+                    HStack(spacing: 6) {
+                        ForEach(MEMORY_SIZES, id: \.self) { v in
+                            let chosen = (runner.opts["size"] ?? MEMORY_DEFAULT_SIZE) == v
+                            Button(action: { runner.setSize(v) }) {
+                                Text(memorySizeLabel(v))
+                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                    .foregroundColor(chosen ? Z.fg : Z.mutedFg)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, minHeight: 32)
+                                    .background(chosen ? Z.secondary : Z.bg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(chosen ? Z.primary : Z.border, lineWidth: 2))
+                            }
+                        }
+                    }
+                    ZStack {
+                        if let gm = runner.game as? Memory {
+                            MemoryBoard(game: gm, time: now) { c, r in runner.memoryTap(c, r) }
+                            if phase == .over || gm.over {
+                                VStack(spacing: 6) {
+                                    Text("KÉSZ!")
+                                        .font(.system(size: 22, weight: .bold, design: .monospaced))
+                                        .foregroundColor(Z.fg)
+                                    Text("Koppints az új játékhoz")
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .foregroundColor(Z.mutedFg)
+                                }
+                                .padding(.horizontal, 22).padding(.vertical, 14)
+                                .background(Z.bg.opacity(0.9))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.primary, lineWidth: 2))
+                                .allowsHitTesting(false)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, 10)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Z.bg)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.border, lineWidth: 2))
+            ConsoleControls(
+                onMenu: onExit,
+                over: phase == .over,
+                onTap: { runner.controlTap($0) },
+                onDrag: { runner.controlDrag($0) },
+                onStick: { runner.stick($0, $1) },
+                onPress: { runner.press() }
+            )
+        }
+        .onAppear { runner.onPhase = { phase = $0 } }
+    }
+
+    private var standardBody: some View {
         VStack(spacing: 0) {
             TimelineView(.animation) { tl in
                 let _ = runner.advance(tl.date.timeIntervalSinceReferenceDate)
@@ -499,6 +596,116 @@ struct PlayerView: View {
     }
 }
 
+// MARK: - Memória tábla
+
+private let memoryShapeColors: [Color] = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899"].map { hex($0) }
+private let memoryBack = hex("#6a4bd6")
+private let memoryBackLine = hex("#9378f2")
+private let memoryFace = hex("#f5f0e6")
+private let memoryFaceDone = hex("#dcd3f7")
+
+/// Az alakzatok Path-jai egységkoordinátákban (az első használatkor készülnek).
+private let memoryShapePaths: [[(path: Path, cut: Bool)]] = MemoryShapes.shapes.map { ops in
+    ops.map { op in
+        var p = Path()
+        let d = op.data
+        if op.kind == 0 {
+            p.addEllipse(in: CGRect(x: d[0] - d[2], y: d[1] - d[2], width: d[2] * 2, height: d[2] * 2))
+        } else {
+            p.move(to: CGPoint(x: d[0], y: d[1]))
+            for i in stride(from: 2, to: d.count - 1, by: 2) { p.addLine(to: CGPoint(x: d[i], y: d[i + 1])) }
+            p.closeSubpath()
+        }
+        return (path: p, cut: op.cut)
+    }
+}
+
+private struct MemoryGeo { let cw: Double; let ch: Double; let gap: Double; let x0: Double; let y0: Double }
+
+/// A lapok elrendezése: a rendelkezésre álló területet kitöltik, a lapok álló téglalapok (legfeljebb 1,45 arány).
+private func memoryGeo(_ cols: Int, _ rows: Int, _ w: Double, _ h: Double, _ gap: Double) -> MemoryGeo {
+    var cw = (w - gap * Double(cols + 1)) / Double(cols)
+    var ch = (h - gap * Double(rows + 1)) / Double(rows)
+    let maxRatio = 1.45
+    if ch > cw * maxRatio { ch = cw * maxRatio }
+    if cw > ch * maxRatio { cw = ch * maxRatio }
+    cw = max(cw, 1); ch = max(ch, 1)
+    let tw = cw * Double(cols) + gap * Double(cols - 1)
+    let th = ch * Double(rows) + gap * Double(rows - 1)
+    return MemoryGeo(cw: cw, ch: ch, gap: gap, x0: (w - tw) / 2, y0: (h - th) / 2)
+}
+
+struct MemoryBoard: View {
+    let game: Memory
+    /// Az aktuális idő: ettől számítja újra a nézet a képkockát (a játékállapot osztály, nem látszik változásnak).
+    let time: Double
+    let onCard: (Int, Int) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            Canvas { ctx, size in
+                let _ = time
+                let g = memoryGeo(game.cols, game.rows, size.width, size.height, 8)
+                for i in 0..<(game.cols * game.rows) {
+                    let c = i % game.cols, r = i / game.cols
+                    let cx = g.x0 + Double(c) * (g.cw + g.gap) + g.cw / 2
+                    let cy = g.y0 + Double(r) * (g.ch + g.gap) + g.ch / 2
+                    let p = game.cardFlip(i)
+                    let sx = max(0.04, abs(cos(p * Double.pi)))
+                    let w = g.cw * sx
+                    let radius = min(g.cw, g.ch) * 0.14
+                    let left = cx - w / 2
+                    let top = cy - g.ch / 2
+                    let corner = CGSize(width: radius * sx, height: radius)
+                    if p < 0.5 {
+                        ctx.fill(Path(roundedRect: CGRect(x: left, y: top, width: w, height: g.ch), cornerSize: corner), with: .color(memoryBack))
+                        let inset = min(g.cw, g.ch) * 0.1
+                        let iw = w - inset * 2 * sx
+                        if iw > 2 {
+                            ctx.stroke(
+                                Path(roundedRect: CGRect(x: cx - iw / 2, y: top + inset, width: iw, height: g.ch - inset * 2),
+                                     cornerSize: CGSize(width: radius * 0.6 * sx, height: radius * 0.6)),
+                                with: .color(memoryBackLine), lineWidth: 2)
+                        }
+                        let dot = min(g.cw, g.ch) * 0.12
+                        ctx.fill(Path(ellipseIn: CGRect(x: cx - dot * sx, y: cy - dot, width: dot * 2 * sx, height: dot * 2)), with: .color(memoryBackLine))
+                    } else {
+                        let done = game.cardDone(i)
+                        let face = done ? memoryFaceDone : memoryFace
+                        let rect = CGRect(x: left, y: top, width: w, height: g.ch)
+                        ctx.fill(Path(roundedRect: rect, cornerSize: corner), with: .color(face))
+                        if done { ctx.stroke(Path(roundedRect: rect, cornerSize: corner), with: .color(Z.primary), lineWidth: 3) }
+                        let ink = memoryShapeColors[game.cardColor(i) % memoryShapeColors.count]
+                        let s = min(g.cw, g.ch) * 0.34
+                        var c2 = ctx
+                        c2.translateBy(x: cx, y: cy)
+                        c2.scaleBy(x: s * sx, y: s)
+                        for item in memoryShapePaths[game.cardShape(i)] {
+                            c2.fill(item.path, with: .color(item.cut ? face : ink))
+                        }
+                    }
+                    if game.started && !game.over && i == game.cursor {
+                        let o = 4.0
+                        ctx.stroke(
+                            Path(roundedRect: CGRect(x: cx - g.cw / 2 - o, y: top - o, width: g.cw + 2 * o, height: g.ch + 2 * o),
+                                 cornerSize: CGSize(width: radius + o, height: radius + o)),
+                            with: .color(.white), lineWidth: 3)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                SpatialTapGesture().onEnded { v in
+                    let g = memoryGeo(game.cols, game.rows, geo.size.width, geo.size.height, 8)
+                    let c = Int(((v.location.x - g.x0) / (g.cw + g.gap)).rounded(.down))
+                    let r = Int(((v.location.y - g.y0) / (g.ch + g.gap)).rounded(.down))
+                    onCard(c, r)
+                }
+            )
+        }
+    }
+}
+
 // MARK: - Fő nézet
 
 struct ZenithRootView: View {
@@ -507,7 +714,14 @@ struct ZenithRootView: View {
     @State private var best: [Int] = []
 
     private func loadBest() {
-        best = GAMES.map { UserDefaults.standard.integer(forKey: "zenith_\($0.id)_hs") }
+        best = GAMES.map { g in
+            var key = g.id
+            if g.id == "memory" {
+                let size = UserDefaults.standard.string(forKey: "zenith_memory_size") ?? ""
+                if MEMORY_SIZES.contains(size) && size != MEMORY_DEFAULT_SIZE { key = "memory_\(size)" }
+            }
+            return UserDefaults.standard.integer(forKey: "zenith_\(key)_hs")
+        }
     }
 
     var body: some View {
@@ -515,22 +729,28 @@ struct ZenithRootView: View {
             Z.bg.ignoresSafeArea()
             GeometryReader { geo in
                 let small = geo.size.width <= 380
+                // A memóriajátéknál szinte teljes képernyős a konzol: kisebb margó, nincs cím és jelmondat.
+                let full = selected.map { GAMES.indices.contains($0) && GAMES[$0].id == "memory" } ?? false
                 let gap = small ? 10.0 : 12.0
-                let padX = small ? 8.0 : 16.0
-                let padY = small ? 12.0 : 24.0
+                let padX = full ? 6.0 : (small ? 8.0 : 16.0)
+                let padY = full ? 6.0 : (small ? 12.0 : 24.0)
                 let availW = geo.size.width - padX * 2
                 let availH = geo.size.height - padY * 2
                 let fixed = 40.0 + 16.0 + gap * 2 + 40.0 + 116.0
                 let byHeight = 40.0 + (availH - fixed) * 0.75
-                let hw = max(220.0, min(480.0, min(availW, byHeight)))
-                let pad = small ? 10.0 : 14.0
+                let hw = full ? availW : max(220.0, min(480.0, min(availW, byHeight)))
+                let pad = full ? 8.0 : (small ? 10.0 : 14.0)
+                let corner = full ? 28.0 : 44.0
+                let handheldH: CGFloat? = full ? CGFloat(max(200.0, availH)) : nil
                 let screenW = hw - 2 * pad - 8 - 4
                 VStack(spacing: gap) {
-                    HStack(spacing: 10) {
-                        Image("zenith_icon").interpolation(.none).resizable().frame(width: 36, height: 36)
-                        Text("ZENITH GAMES")
-                            .font(.system(size: small ? 20 : 24, weight: .bold, design: .monospaced))
-                            .foregroundColor(Z.primary)
+                    if !full {
+                        HStack(spacing: 10) {
+                            Image("zenith_icon").interpolation(.none).resizable().frame(width: 36, height: 36)
+                            Text("ZENITH GAMES")
+                                .font(.system(size: small ? 20 : 24, weight: .bold, design: .monospaced))
+                                .foregroundColor(Z.primary)
+                        }
                     }
                     VStack(spacing: 0) {
                         if let sel = selected, GAMES.indices.contains(sel) {
@@ -549,13 +769,15 @@ struct ZenithRootView: View {
                         }
                     }
                     .padding(pad)
-                    .frame(width: hw)
-                    .background(RoundedRectangle(cornerRadius: 44).fill(Z.card))
-                    .overlay(RoundedRectangle(cornerRadius: 44).stroke(Z.primary, lineWidth: 4))
-                    .shadow(color: Z.primary.opacity(0.35), radius: 22)
-                    Text("Life is a game...")
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(Z.mutedFg)
+                    .frame(width: hw, height: handheldH)
+                    .background(RoundedRectangle(cornerRadius: corner).fill(Z.card))
+                    .overlay(RoundedRectangle(cornerRadius: corner).stroke(Z.primary, lineWidth: full ? 3 : 4))
+                    .shadow(color: Z.primary.opacity(0.35), radius: full ? 12 : 22)
+                    if !full {
+                        Text("Life is a game...")
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(Z.mutedFg)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
