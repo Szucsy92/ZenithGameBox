@@ -48,6 +48,9 @@ class Pong(o: GameOpts) : TermGame(58, 19) {
     private var wallDie = 0.0
     private var level = 1
     private var impulse = 0.0
+    private val trX = DoubleArray(8)
+    private val trY = DoubleArray(8)
+    private var trN = 0
 
     private fun clampPX() {
         target = max(1.0, min((W - pw + 1).toDouble(), target))
@@ -114,15 +117,30 @@ class Pong(o: GameOpts) : TermGame(58, 19) {
             }
         }
         if (by >= H) { by = H.toDouble(); over = true }
+        for (i in 7 downTo 1) { trX[i] = trX[i - 1]; trY[i] = trY[i - 1] }
+        trX[0] = bx; trY[0] = by
+        if (trN < 8) trN++
     }
 
+    private fun ballColor(): Int = when (ball) {
+        "🟠" -> 0xFFFF9A1F
+        "🔵" -> 0xFF3F8CFF
+        "🟢" -> 0xFF34D56B
+        "🟣" -> 0xFFA95CFF
+        "🟡" -> 0xFFFFE03A
+        else -> 0xFFFF4545
+    }.toInt()
+
     override fun draw(g: Grid) {
-        g.frame(W, H, BORDER, GLOW, BG)
+        g.themed("pong")
         val t = nowSec()
-        if (started && t < yellowEnd) g.inner(0, paddleY, "▒".rep(W), BLK[3] ?: WHITE)
-        if (wallY != -1) g.inner(wallX - 1, wallY, "▓▓▓▓", BLK[wallType] ?: WHITE)
-        g.inner(px - 1, paddleY, "▓".rep(pw), pad)
-        g.inner(bx - 1, by, ball, WHITE)
+        if (started && t < yellowEnd) g.rect(0, paddleY + 0.6, W, 0.28, BLK[3] ?: WHITE, 3f, 8f, 4)
+        if (wallY != -1) g.rect(wallX - 1, wallY + 0.08, 4, 0.84, BLK[wallType] ?: WHITE, 8f, 10f, 0)
+        g.rect(px - 1, paddleY + 0.08, pw, 0.84, pad, 9f, 10f, 0)
+        g.rect(px - 1 + 0.4, paddleY + 0.16, pw - 0.8, 0.12, alphaOf(0xFFFFFFFF.toInt(), 0.55f), 3f, 0f, 4)
+        val bc = ballColor()
+        if (started) for (i in 1 until trN) g.disc(trX[i], trY[i] + 0.5, 0.62 - i * 0.065, alphaOf(bc, 0.38f - i * 0.04f))
+        g.disc(bx, by + 0.5, 0.7, bc, 9f)
         if (!started) {
             g.center(H / 2, "TAP TO START", WHITE, W)
             g.center(H / 2 + 2, "DRAG / TAP: MOVE (LEFT SIDE / RIGHT SIDE)", HUD_C, W)

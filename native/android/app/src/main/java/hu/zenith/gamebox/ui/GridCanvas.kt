@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import hu.zenith.gamebox.game.CH
 import hu.zenith.gamebox.game.CW
 import hu.zenith.gamebox.game.Grid
+import hu.zenith.gamebox.game.TRANSPARENT
 
 /** A játék rácsa és egy képkocka-számláló, amelynek változása újrarajzoltatja a vásznat. */
 @Stable
@@ -63,11 +64,16 @@ object GridRenderer {
     private const val TEXT_STYLE = "◀▶▲▼●◆♥♦♣♠★❯❮"
 
     fun render(c: AndroidCanvas, g: Grid) {
+        val themed = g.theme.isNotEmpty()
+        val t = ((System.nanoTime() / 1_000_000L) % 1_000_000L) / 1000f
+        if (themed) Themes.backdrop(c, g, t)
         for (y in 0 until g.rows) for (x in 0 until g.cols) {
             val cell = g.cells[y][x]
+            if (cell.bg == TRANSPARENT) continue
             fillP.color = cell.bg
             c.drawRect(x * W, y * H, x * W + W + 0.5f, y * H + H + 0.5f, fillP)
         }
+        if (themed) Themes.shapes(c, g)
         for (y in 0 until g.rows) for (x in 0 until g.cols) {
             val cell = g.cells[y][x]
             val ch = cell.ch
@@ -80,12 +86,16 @@ object GridRenderer {
                 val fm = emojiP.fontMetrics
                 c.drawText(ch, px + W, py + H / 2 + 1 - (fm.ascent + fm.descent) / 2, emojiP)
             } else {
-                textP.color = cell.fg
                 val fm = textP.fontMetrics
                 val text = if (ch.length == 1 && TEXT_STYLE.indexOf(ch[0]) >= 0) ch + "\uFE0E" else ch
                 val tw = textP.measureText(text)
                 val cx = px + W / 2
                 val by = py + H / 2 + 1 - (fm.ascent + fm.descent) / 2
+                if (themed) {
+                    textP.color = 0x99000000.toInt()
+                    c.drawText(text, cx + 1.5f, by + 1.5f, textP)
+                }
+                textP.color = cell.fg
                 if (tw > W + 2) {
                     c.save()
                     c.scale((W + 2) / tw, 1f, cx, by)
@@ -96,6 +106,7 @@ object GridRenderer {
                 }
             }
         }
+        if (themed) Themes.finish(c, g)
     }
 
     private fun alpha(color: Int, a: Float): Int = (color and 0x00ffffff) or ((255 * a).toInt() shl 24)

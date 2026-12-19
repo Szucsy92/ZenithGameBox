@@ -27,6 +27,7 @@ class Dino(o: GameOpts) : TermGame(58, 19) {
     private var cactusH = 3
     private var speed = 0.4
     private var jump = false
+    private var dist = 0.0
 
     override fun delay(): Double = 16.0
     override fun start() { started = true; vel = jumpV }
@@ -39,6 +40,7 @@ class Dino(o: GameOpts) : TermGame(58, 19) {
         vel = min(maxFall, vel + 0.026)
         dinoY = min(ground.toDouble(), dinoY + vel)
         cactusX -= speed
+        dist += speed
         if (cactusX < -3) {
             cactusX = W.toDouble(); cactusH = rnd(2) + 2; score += 1.0
             if (score.toInt() % 5 == 0) speed = min(0.9, speed + 0.075)
@@ -46,19 +48,56 @@ class Dino(o: GameOpts) : TermGame(58, 19) {
         if (dinoX + 4 >= cactusX && dinoX <= cactusX + 2 && dinoY >= ground - cactusH + 1) over = true
     }
 
+    private fun wrap(v: Double, m: Double): Double = ((v % m) + m) % m
+
+    private fun dino(g: Grid) {
+        val x0 = (dinoX - 1).toDouble()
+        val y0 = dinoY - 1
+        val body = 0xFF6BBF59.toInt()
+        val dark = 0xFF3F8F36.toInt()
+        val air = dinoY < ground
+        val phase = (System.nanoTime() / 90_000_000L) % 2L == 0L
+        val h1 = if (air || phase) 0.55 else 0.3
+        val h2 = if (air || !phase) 0.55 else 0.3
+        g.rect(x0 + 1.25, y0 + 2.0 - h1, 0.62, h1, dark, 3f, 0f, 4)
+        g.rect(x0 + 2.45, y0 + 2.0 - h2, 0.62, h2, dark, 3f, 0f, 4)
+        g.tri(x0 + 0.0, y0 + 0.95, x0 + 1.3, y0 + 0.55, x0 + 1.3, y0 + 1.35, dark)
+        g.rect(x0 + 0.9, y0 + 0.5, 2.6, 1.1, body, 10f, 0f, 0)
+        g.rect(x0 + 1.2, y0 + 1.18, 2.0, 0.28, 0xFFB5E39A.toInt(), 4f, 0f, 4)
+        g.rect(x0 + 2.9, y0 + 0.0, 2.05, 0.9, body, 9f, 0f, 0)
+        for (i in 0..2) g.tri(x0 + 1.1 + i * 0.7, y0 + 0.55, x0 + 1.4 + i * 0.7, y0 + 0.15, x0 + 1.7 + i * 0.7, y0 + 0.55, dark)
+        g.disc(x0 + 4.1, y0 + 0.3, 0.22, 0xFFFFFFFF.toInt())
+        g.disc(x0 + 4.2, y0 + 0.3, 0.1, 0xFF111111.toInt())
+        g.rect(x0 + 3.9, y0 + 0.62, 0.95, 0.08, dark, 0f, 0f, 4)
+    }
+
     override fun draw(g: Grid) {
-        g.frame(W, H, BORDER, BORDER, BG)
-        if (!started) { g.center(H / 2, " TAP TO START ", BLACK, W); return }
-        for (c in clouds) {
-            g.inner(c[0] - 1, c[1], " ▄▄▄ ", CLOUD)
-            g.inner(c[0] - 1, c[1] + 1, "█████", CLOUD)
+        g.themed("dino")
+        g.scroll = dist.toFloat()
+        // talaj
+        g.rect(0, ground + 1, W, H - ground, 0xFFD9A35F.toInt(), 0f, 0f, 4)
+        g.rect(0, ground + 1, W, 0.2, 0xFF8A5A2B.toInt(), 0f, 0f, 4)
+        for (i in 0 until 16) {
+            val x = wrap(i * 3.7 - dist, W.toDouble())
+            g.rect(x, ground + 1.55 + (i % 3) * 0.3, 0.5 + (i % 3) * 0.25, 0.14, 0xFFB5834A.toInt(), 2f, 0f, 4)
         }
-        g.inner(0, ground + 1, "━".rep(W), GROUND_C)
+        if (!started) {
+            g.center(H / 2, " TAP TO START ", 0xFF4A230C.toInt(), W)
+            dino(g)
+            return
+        }
         if (cactusX >= 1 && cactusX <= W - 3) {
-            for (y in (ground - cactusH + 1)..ground) g.inner(cactusX - 1, y, "█▄█", CACTUS)
+            val x0 = cactusX - 1
+            val hh = cactusH.toDouble()
+            val top = (ground - cactusH + 1).toDouble()
+            val c = 0xFF3FA24F.toInt()
+            g.rect(x0 + 1.0, top, 1.0, hh, c, 7f, 0f, 1)
+            g.rect(x0 + 0.1, top + hh * 0.42, 1.0, 0.45, c, 5f, 0f, 1)
+            g.rect(x0 + 0.1, top + hh * 0.12, 0.45, hh * 0.5, c, 5f, 0f, 1)
+            g.rect(x0 + 1.95, top + hh * 0.55, 1.0, 0.45, c, 5f, 0f, 1)
+            g.rect(x0 + 2.5, top + hh * 0.25, 0.45, hh * 0.55, c, 5f, 0f, 1)
         }
-        g.inner(dinoX - 1, dinoY - 1, "▓▀█▀▓", DINO_A)
-        g.inner(dinoX - 1, dinoY, "▓███▓", DINO_B)
+        dino(g)
     }
 
     override fun hud(): List<Seg> {

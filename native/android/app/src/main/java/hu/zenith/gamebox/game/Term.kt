@@ -11,6 +11,9 @@ const val CH = 24
 
 fun hex(s: String): Int = Color.parseColor(s)
 
+/** Szín átlátszósággal (a: 0..1). */
+fun alphaOf(c: Int, a: Float): Int = ((255 * a.coerceIn(0f, 1f)).toInt() shl 24) or (c and 0x00ffffff)
+
 val WHITE_I: Int = hex("#ffffff")
 val BLACK_I: Int = hex("#000000")
 
@@ -34,13 +37,47 @@ fun cpCount(s: String): Int = s.codePointCount(0, s.length)
 
 fun String.rep(n: Int): String = if (n <= 0) "" else this.repeat(n)
 
+/** Átlátszó cellaháttér: ilyenkor a téma háttere látszik. */
+const val TRANSPARENT = 0
+
+/**
+ * Vektoros elem a rács fölött. Koordináták a belső mező cellaegységeiben (x oszlop, y sor).
+ * kind: 0 függőlegesen domború téglalap, 1 vízszintesen domború (henger), 2 ellipszis, 3 háromszög, 4 sima téglalap.
+ */
+class Shape(val kind: Int, val color: Int, val f: FloatArray, val glow: Float = 0f)
+
 class Grid(val cols: Int, val rows: Int, bg: Int = BLACK_I) {
     val cells: Array<Array<Cell>> = Array(rows) { Array(cols) { Cell(" ", WHITE_I, bg) } }
+    val shapes = ArrayList<Shape>()
+
+    /** A téma neve (háttér + keret), a háttér színezete és a világ görgetése (cellában) a mozgó háttérhez. */
+    var theme: String = ""
+    var tint: Int = 0
+    var scroll: Float = 0f
 
     fun fill(bg: Int) {
+        shapes.clear()
         for (r in cells) for (c in r) {
             c.ch = " "; c.bg = bg; c.wide = false; c.ox = 0f; c.oy = 0f
         }
+    }
+
+    fun rect(x: Number, y: Number, w: Number, h: Number, color: Int, r: Float = 6f, glow: Float = 0f, kind: Int = 0) {
+        shapes.add(Shape(kind, color, floatArrayOf(x.toFloat(), y.toFloat(), w.toFloat(), h.toFloat(), r), glow))
+    }
+
+    /** Ellipszis: középpont, vízszintes sugár cellában, függőleges sugár sorban. */
+    fun ell(cx: Number, cy: Number, rx: Number, ry: Number, color: Int, glow: Float = 0f) {
+        shapes.add(Shape(2, color, floatArrayOf(cx.toFloat(), cy.toFloat(), rx.toFloat(), ry.toFloat()), glow))
+    }
+
+    /** Kör: a sugár cellaszélességben megadva (a sor magassága a cella kétszerese, ezt a függőleges sugár kompenzálja). */
+    fun disc(cx: Number, cy: Number, r: Number, color: Int, glow: Float = 0f) {
+        ell(cx, cy, r, r.toFloat() * CW / CH, color, glow)
+    }
+
+    fun tri(x1: Number, y1: Number, x2: Number, y2: Number, x3: Number, y3: Number, color: Int) {
+        shapes.add(Shape(3, color, floatArrayOf(x1.toFloat(), y1.toFloat(), x2.toFloat(), y2.toFloat(), x3.toFloat(), y3.toFloat())))
     }
 
     /** Szöveg kiírása a rács x,y pozíciójára. Az emoji / széles karakter két cellát foglal. */
@@ -83,6 +120,12 @@ class Grid(val cols: Int, val rows: Int, bg: Int = BLACK_I) {
             put(0, y, "║", side)
             put(w + 1, y, "║", side)
         }
+    }
+
+    /** Témás keret: a háttér és a szegély a rajzolóban készül, a cellák átlátszóak. */
+    fun themed(name: String, tintColor: Int = 0) {
+        fill(TRANSPARENT)
+        theme = name; tint = tintColor; scroll = 0f
     }
 
     /** Írás a belső mezőbe a shell 0-alapú oszlopindexével. */

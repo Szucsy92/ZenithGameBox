@@ -55,11 +55,42 @@ class Snake(o: GameOpts) : TermGame(29 * 2, 19) {
     }
 
     override fun draw(g: Grid) {
-        g.frame(gw * 2, gh, BORDER, BORDER, BG)
-        for (y in 1..gh) for (x in 1..gw) if ((x + y) % 2 == 0) g.inner((x - 1) * 2, y, "░░", GRID)
-        val blink = floor(System.nanoTime() / 1_000_000.0 / 300.0).toLong() % 2L == 0L
-        g.inner((food.x - 1) * 2, food.y, if (blink) "██" else "▓▓", FOOD)
-        body.forEachIndexed { i, p -> g.inner((p.x - 1) * 2, p.y, "██", if (i == 0) HEAD else BODY) }
+        g.themed("snake")
+        val t = System.nanoTime() / 1_000_000_000.0
+        // alma
+        val fx = (food.x - 1) * 2 + 1.0
+        val fy = food.y + 0.5
+        val pulse = 0.88 + 0.12 * kotlin.math.sin(t * 6.0)
+        g.disc(fx, fy, 0.78 * pulse, 0xFFFF3355.toInt(), 8f)
+        g.disc(fx - 0.25, fy - 0.2, 0.16, 0xAAFFFFFF.toInt())
+        g.rect(fx - 0.06, food.y + 0.02, 0.12, 0.22, 0xFF6B3A1E.toInt(), 1f, 0f, 4)
+        g.ell(fx + 0.3, food.y + 0.14, 0.3, 0.1, 0xFF4CD964.toInt())
+        // kígyó: összekötött, lekerekített szakaszok
+        for (i in body.indices.reversed()) {
+            val p = body[i]
+            val x = (p.x - 1) * 2.0
+            val c = if (i == 0) 0xFF8CFF9E.toInt() else if (i % 2 == 0) 0xFF2FD65A.toInt() else 0xFF27C04F.toInt()
+            if (i + 1 < body.size) {
+                val q = body[i + 1]
+                val bx = minOf(p.x, q.x).toDouble()
+                val by = minOf(p.y, q.y).toDouble()
+                val horiz = p.y == q.y
+                if (horiz) g.rect((bx - 1) * 2 + 0.2, p.y + 0.12, 3.6, 0.76, c, 6f, 0f, 0)
+                else g.rect(x + 0.2, by + 0.12, 1.6, 1.76, c, 6f, 0f, 0)
+            }
+            g.rect(x + 0.06, p.y + 0.06, 1.88, 0.88, c, 9f, if (i == 0) 8f else 0f, 0)
+        }
+        val hd = body[0]
+        val hx = (hd.x - 1) * 2 + 1.0
+        val hy = hd.y + 0.5
+        val ex1 = if (dx != 0) 0.25 * dx else 0.0
+        val ey1 = if (dy != 0) 0.2 * dy else 0.0
+        val sx = if (dy != 0) 0.45 else 0.0
+        val sy = if (dx != 0) 0.2 else 0.0
+        for (k in -1..1 step 2) {
+            g.disc(hx + ex1 + k * sx, hy + ey1 + k * sy, 0.26, 0xFFFFFFFF.toInt())
+            g.disc(hx + ex1 * 1.8 + k * sx, hy + ey1 * 1.8 + k * sy, 0.12, 0xFF111111.toInt())
+        }
         if (!started) {
             g.center(5, "TAP TO START", WHITE, gw * 2)
             g.center(7, "JOYSTICK: IRÁNY", HUD_C, gw * 2)

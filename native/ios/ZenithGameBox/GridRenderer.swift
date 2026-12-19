@@ -6,12 +6,16 @@ func renderGrid(_ ctxIn: GraphicsContext, _ size: CGSize, _ g: Grid) {
     let sx = size.width / (Double(g.cols) * CW)
     let sy = size.height / (Double(g.rows) * CH)
     ctx.scaleBy(x: sx, y: sy)
+    let themed = !g.theme.isEmpty
+    if themed { drawBackdrop(&ctx, g, ProcessInfo.processInfo.systemUptime) }
     for y in 0..<g.rows {
         for x in 0..<g.cols {
             let cell = g.cells[y][x]
+            if cell.bg == Color.clear { continue }
             fillRect(&ctx, Double(x) * CW, Double(y) * CH, CW + 0.5, CH + 0.5, cell.bg)
         }
     }
+    if themed { drawShapes(&ctx, g) }
     for y in 0..<g.rows {
         for x in 0..<g.cols {
             let cell = g.cells[y][x]
@@ -26,11 +30,16 @@ func renderGrid(_ ctxIn: GraphicsContext, _ size: CGSize, _ g: Grid) {
             } else {
                 let symbols = "◀▶▲▼●◆♥♦♣♠★❯❮"
                 let text = symbols.contains(ch) ? ch + "\u{FE0E}" : ch
+                if themed {
+                    let sh = Text(text).font(.system(size: CH - 5, weight: .bold, design: .monospaced)).foregroundColor(Color.black.opacity(0.6))
+                    ctx.draw(sh, at: CGPoint(x: px + CW / 2 + 1.5, y: py + CH / 2 + 2.5), anchor: .center)
+                }
                 let t = Text(text).font(.system(size: CH - 5, weight: .bold, design: .monospaced)).foregroundColor(cell.fg)
                 ctx.draw(t, at: CGPoint(x: px + CW / 2, y: py + CH / 2 + 1), anchor: .center)
             }
         }
     }
+    if themed { drawThemeFinish(&ctx, g) }
 }
 
 private func fillRect(_ ctx: inout GraphicsContext, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ color: Color) {

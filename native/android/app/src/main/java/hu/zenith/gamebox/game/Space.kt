@@ -137,24 +137,84 @@ class Space(o: GameOpts) : TermGame(56, 19) {
         }
     }
 
+    private fun drawShip(g: Grid, flick: Double) {
+        val v = max(0, SPACE_SHIPS.indexOf(ship))
+        val bodyC = intArrayOf(0xFFAF87FF.toInt(), 0xFFFF8A3C.toInt(), 0xFF3FD0C0.toInt(), 0xFF7FE3FF.toInt())[v]
+        val wingC = intArrayOf(0xFF7A55D6.toInt(), 0xFFD9601C.toInt(), 0xFF22988A.toInt(), 0xFF4DB0D6.toInt())[v]
+        val span = doubleArrayOf(3.5, 3.3, 2.7, 3.0)[v]
+        val cx = px + 3.5
+        val y0 = 17.25
+        g.tri(cx - 0.3, y0 + 1.75, cx, y0 + 1.75 + 0.3 + 0.25 * flick, cx + 0.3, y0 + 1.75, 0xFFFFA23A.toInt())
+        g.tri(cx - span, y0 + 1.75, cx - 0.5, y0 + 0.45, cx - 0.5, y0 + 1.75, wingC)
+        g.tri(cx + span, y0 + 1.75, cx + 0.5, y0 + 0.45, cx + 0.5, y0 + 1.75, wingC)
+        g.rect(cx - 0.55, y0 + 0.05, 1.1, 1.7, bodyC, 8f, 8f, 1)
+        g.tri(cx - 0.55, y0 + 0.12, cx, y0 - 0.5, cx + 0.55, y0 + 0.12, bodyC)
+        g.ell(cx, y0 + 0.75, 0.26, 0.24, 0xFF9FE8FF.toInt())
+    }
+
+    private fun drawEnemy(g: Grid, i: Int, col: Int, t: Double) {
+        val x = ex[i]
+        val y = ey[i]
+        val cx = x + 1.0
+        when (et[i]) {
+            0 -> {
+                g.rect(x + 0.35, y - 0.02, 0.12, 0.22, col, 0f, 0f, 4)
+                g.rect(x + 1.53, y - 0.02, 0.12, 0.22, col, 0f, 0f, 4)
+                g.rect(x + 0.1, y + 0.15, 1.8, 0.68, col, 7f, 7f, 0)
+                g.rect(x + 0.2, y + 0.78, 0.4, 0.22, col, 2f, 0f, 4)
+                g.rect(x + 1.4, y + 0.78, 0.4, 0.22, col, 2f, 0f, 4)
+                g.disc(x + 0.62, y + 0.45, 0.18, 0xFFFFFFFF.toInt())
+                g.disc(x + 1.38, y + 0.45, 0.18, 0xFFFFFFFF.toInt())
+                g.disc(x + 0.66, y + 0.47, 0.08, 0xFF111111.toInt())
+                g.disc(x + 1.42, y + 0.47, 0.08, 0xFF111111.toInt())
+            }
+            1 -> {
+                g.ell(cx, y + 0.32, 0.55, 0.26, 0xFF9FE8FF.toInt())
+                g.ell(cx, y + 0.6, 1.0, 0.24, col, 7f)
+                for (k in -1..1) g.disc(cx + k * 0.55, y + 0.62, 0.1, if ((t * 6).toInt() % 3 == k + 1) 0xFFFFFFFF.toInt() else 0xFFFFE03A.toInt())
+            }
+            else -> {
+                g.ell(cx, y + 0.45, 0.85, 0.42, col, 7f)
+                g.ell(cx - 0.42, y + 0.45, 0.3, 0.14, 0xFF111111.toInt())
+                g.ell(cx + 0.42, y + 0.45, 0.3, 0.14, 0xFF111111.toInt())
+            }
+        }
+    }
+
     override fun draw(g: Grid) {
-        g.frame(W, H, BORDER, GLOW, BG)
+        g.themed("space")
+        val t = nowSec()
+        val flick = 0.5 + 0.5 * kotlin.math.sin(t * 40.0)
         if (!started) {
             g.center(5, "TAP TO START", WHITE, W)
             g.center(7, "DRAG: MOVE (LEFT / RIGHT)", HUD_C, W)
-            g.center(9, "TAP: SHOOT  |  CATCH THE DROPPED 🔶 OR ⭐", BLUE, W)
+            g.center(9, "TAP: SHOOT  |  CATCH THE DROPPED POWER-UPS", BLUE, W)
             g.center(12, "[ ARSENAL SETUP ]", YELLOW, W)
             g.inner(5, 13, "BULLET: ", WHITE); g.inner(13, 13, bulletLabel, bulletC)
-            g.inner(20, 13, " | SHIP: ", WHITE); g.inner(29, 13, ship, PURPLE)
+            g.inner(20, 13, " | SHIP:", WHITE)
+            drawShip(g, flick)
             return
         }
-        if (pwActive) g.inner(pwX, pwY, if (pwType == 2) "🔶" else "⭐", YELLOW)
-        val r3 = if (wave % 2 == 1) GREEN else BLUE
-        for (i in 0 until 18) {
-            if (ea[i]) g.inner(ex[i], ey[i], ENEMY[et[i]], if (i < 6) PURPLE else if (i < 12) YELLOW else r3)
+        if (pwActive) {
+            val cx = pwX + 1.0
+            val cy = pwY + 0.5
+            val pulse = 0.5 + 0.5 * kotlin.math.sin(t * 8.0)
+            if (pwType == 2) {
+                g.disc(cx, cy, 0.9 + 0.2 * pulse, alphaOf(0xFFFF9A1F.toInt(), 0.3f))
+                g.tri(cx - 0.7, cy, cx, cy - 0.5, cx + 0.7, cy, 0xFFFFB347.toInt())
+                g.tri(cx - 0.7, cy, cx, cy + 0.5, cx + 0.7, cy, 0xFFE0701A.toInt())
+            } else {
+                g.disc(cx, cy, 0.9 + 0.2 * pulse, alphaOf(0xFFFFE03A.toInt(), 0.3f))
+                g.tri(cx - 0.8, cy + 0.25, cx, cy - 0.6, cx + 0.8, cy + 0.25, 0xFFFFE03A.toInt())
+                g.tri(cx - 0.8, cy - 0.15, cx, cy + 0.5, cx + 0.8, cy - 0.15, 0xFFFFC107.toInt())
+            }
         }
-        for (b in bullets) if (b.a) g.inner(b.x, b.y, "|", bulletC)
-        g.inner(px, 18, ship, PURPLE)
+        val r3 = if (wave % 2 == 1) 0xFF4CE06A.toInt() else 0xFF4CB8FF.toInt()
+        for (i in 0 until 18) {
+            if (ea[i]) drawEnemy(g, i, if (i < 6) 0xFFB48CFF.toInt() else if (i < 12) 0xFFFFD43B.toInt() else r3, t)
+        }
+        for (b in bullets) if (b.a) g.rect(b.x + 0.38, b.y, 0.24, 0.85, bulletC, 4f, 8f, 0)
+        drawShip(g, flick)
     }
 
     override fun hud(): List<Seg> {

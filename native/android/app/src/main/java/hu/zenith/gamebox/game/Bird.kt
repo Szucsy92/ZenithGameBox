@@ -24,6 +24,7 @@ class Bird(o: GameOpts) : TermGame(58, 19) {
     private var pipeX = 58.0
     private var gapY = 4
     private var flap = false
+    private var dist = 0.0
 
     override fun delay(): Double = 16.0
     override fun start() { started = true; vel = flapV }
@@ -35,34 +36,49 @@ class Bird(o: GameOpts) : TermGame(58, 19) {
         if (flap) { vel = flapV; flap = false }
         vel = min(0.48, vel + 0.026)
         birdY += vel
-        pipeX -= min(0.7, 0.28 + score * 0.014)
+        val stepX = min(0.7, 0.28 + score * 0.014)
+        pipeX -= stepX; dist += stepX
         if (pipeX < 1) { pipeX = W.toDouble(); gapY = rnd(H - gap - 2) + 2; score += 1.0 }
         if (birdY < 1) { birdY = 1.0; over = true }
         if (birdY > H) { birdY = H.toDouble(); over = true }
         if (!over && birdX + 2 >= pipeX && birdX <= pipeX + 3 && (birdY < gapY || birdY >= gapY + gap)) over = true
     }
 
+    private fun bird(g: Grid, y: Double, up: Boolean) {
+        val cx = birdX - 1 + 1.5
+        val cy = y + 0.5
+        g.tri(cx - 1.3, cy - 0.1, cx - 2.1, cy - 0.45, cx - 1.3, cy + 0.3, 0xFFE0901A.toInt())
+        g.ell(cx, cy, 1.45, 0.52, 0xFFFFD23F.toInt(), 6f)
+        g.ell(cx - 0.35, cy + (if (up) -0.2 else 0.14), 0.7, 0.2, 0xFFF2A516.toInt())
+        g.tri(cx + 1.25, cy - 0.12, cx + 2.15, cy + 0.08, cx + 1.25, cy + 0.28, 0xFFFF7A1A.toInt())
+        g.disc(cx + 0.55, cy - 0.18, 0.3, 0xFFFFFFFF.toInt())
+        g.disc(cx + 0.65, cy - 0.18, 0.14, 0xFF111111.toInt())
+    }
+
     override fun draw(g: Grid) {
         val s = score
-        val bg = if (s < 20) BG1 else if (s < 40) BG2 else BG3
-        val wall = if (s < 20) LIGHT_GREEN else if (s < 40) CYAN else RED
-        g.frame(W, H, ORANGE, ORANGE, bg)
+        g.themed("bird", if (s < 20) 0xFF3B8BE8.toInt() else if (s < 40) 0xFF7B4FD0.toInt() else 0xFFC0392B.toInt())
+        g.scroll = dist.toFloat()
         if (!started) {
             g.center(birdY, "TAP TO START", WHITE, W)
-            g.inner(birdX - 1, birdY, "╣█╠", YELLOW)
+            bird(g, birdY, false)
             return
         }
-        for (y in 1..H) {
-            if (pipeX >= 1 && pipeX <= W && (y < gapY || y >= gapY + gap)) g.inner(pipeX - 1, y, "▓▒▒▓", wall)
+        val wall = if (s < 20) 0xFF3FBF4A.toInt() else if (s < 40) 0xFF2FB5C9.toInt() else 0xFFD9453A.toInt()
+        if (pipeX >= 1 && pipeX <= W) {
+            val x = pipeX - 1
+            val topH = (gapY - 1).toDouble()
+            if (topH > 0) {
+                g.rect(x, 1, 4, topH, wall, 3f, 0f, 1)
+                g.rect(x - 0.3, gapY - 1.0, 4.6, 1.0, wall, 5f, 0f, 1)
+            }
+            val botY = (gapY + gap).toDouble()
+            if (botY <= H) {
+                g.rect(x, botY, 4, H + 1 - botY, wall, 3f, 0f, 1)
+                g.rect(x - 0.3, botY, 4.6, 1.0, wall, 5f, 0f, 1)
+            }
         }
-        val b = birdX - 1
-        if (vel < 0) {
-            g.inner(b, birdY, "╣", YELLOW)
-            g.inner(b + 1, birdY, "▼", RED)
-            g.inner(b + 2, birdY, "╠", YELLOW)
-        } else {
-            g.inner(b, birdY, if (vel > 0) "╣█╠" else "╣▓╠", YELLOW)
-        }
+        bird(g, birdY, vel < 0)
     }
 
     override fun hud(): List<Seg> = listOf(

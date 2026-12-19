@@ -40,10 +40,24 @@ struct Seg {
 
 func rep(_ s: String, _ n: Int) -> String { String(repeating: s, count: max(0, n)) }
 
+/// Vektoros elem a rács fölött. Koordináták a belső mező cellaegységeiben (x oszlop, y sor).
+/// kind: 0 függőlegesen domború téglalap, 1 vízszintesen domború (henger), 2 ellipszis, 3 háromszög, 4 sima téglalap.
+struct Shape {
+    let kind: Int
+    let color: Color
+    let f: [Double]
+    var glow: Double = 0
+}
+
 final class Grid {
     let cols: Int
     let rows: Int
     var cells: [[Cell]]
+    var shapes: [Shape] = []
+    /// A téma neve (háttér + keret), a háttér színezete és a világ görgetése (cellában) a mozgó háttérhez.
+    var theme: String = ""
+    var tint: Color? = nil
+    var scroll: Double = 0
 
     init(_ cols: Int, _ rows: Int, bg: Color = .black) {
         self.cols = cols
@@ -52,6 +66,7 @@ final class Grid {
     }
 
     func fill(_ bg: Color) {
+        shapes.removeAll(keepingCapacity: true)
         for y in 0..<rows {
             for x in 0..<cols {
                 cells[y][x].ch = " "
@@ -103,6 +118,30 @@ final class Grid {
                 put(Double(w + 1), Double(y), "║", side)
             }
         }
+    }
+
+    /// Témás keret: a háttér és a szegély a rajzolóban készül, a cellák átlátszóak.
+    func themed(_ name: String, _ tintColor: Color? = nil) {
+        fill(.clear)
+        theme = name; tint = tintColor; scroll = 0
+    }
+
+    func rect(_ x: some GridNum, _ y: some GridNum, _ w: some GridNum, _ h: some GridNum, _ color: Color, _ r: Double = 6, _ glow: Double = 0, _ kind: Int = 0) {
+        shapes.append(Shape(kind: kind, color: color, f: [x.d, y.d, w.d, h.d, r], glow: glow))
+    }
+
+    /// Ellipszis: középpont, vízszintes sugár cellában, függőleges sugár sorban.
+    func ell(_ cx: some GridNum, _ cy: some GridNum, _ rx: some GridNum, _ ry: some GridNum, _ color: Color, _ glow: Double = 0) {
+        shapes.append(Shape(kind: 2, color: color, f: [cx.d, cy.d, rx.d, ry.d], glow: glow))
+    }
+
+    /// Kör: a sugár cellaszélességben megadva (a függőleges sugár ezt kompenzálja).
+    func disc(_ cx: some GridNum, _ cy: some GridNum, _ r: some GridNum, _ color: Color, _ glow: Double = 0) {
+        ell(cx.d, cy.d, r.d, r.d * CW / CH, color, glow)
+    }
+
+    func tri(_ x1: some GridNum, _ y1: some GridNum, _ x2: some GridNum, _ y2: some GridNum, _ x3: some GridNum, _ y3: some GridNum, _ color: Color) {
+        shapes.append(Shape(kind: 3, color: color, f: [x1.d, y1.d, x2.d, y2.d, x3.d, y3.d]))
     }
 
     /// Írás a belső mezőbe a shell 0-alapú oszlopindexével.

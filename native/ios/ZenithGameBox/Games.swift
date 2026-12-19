@@ -15,6 +15,7 @@ final class Bird: TermGame {
     private var pipeX = 58.0
     private var gapY = 4
     private var flap = false
+    private var dist = 0.0
 
     init(_ o: GameOpts) { best = o.best; super.init(58, 19) }
 
@@ -27,36 +28,49 @@ final class Bird: TermGame {
         if flap { vel = flapV; flap = false }
         vel = min(0.48, vel + 0.026)
         birdY += vel
-        pipeX -= min(0.7, 0.28 + score * 0.014)
+        let stepX = min(0.7, 0.28 + score * 0.014)
+        pipeX -= stepX; dist += stepX
         if pipeX < 1 { pipeX = Double(W); gapY = rnd(H - gap - 2) + 2; score += 1 }
         if birdY < 1 { birdY = 1; over = true }
         if birdY > Double(H) { birdY = Double(H); over = true }
         if !over && Double(birdX + 2) >= pipeX && Double(birdX) <= pipeX + 3 && (birdY < Double(gapY) || birdY >= Double(gapY + gap)) { over = true }
     }
 
+    private func bird(_ g: Grid, _ y: Double, _ up: Bool) {
+        let cx = Double(birdX - 1) + 1.5
+        let cy = y + 0.5
+        g.tri(cx - 1.3, cy - 0.1, cx - 2.1, cy - 0.45, cx - 1.3, cy + 0.3, hex("#e0901a"))
+        g.ell(cx, cy, 1.45, 0.52, hex("#ffd23f"), 6)
+        g.ell(cx - 0.35, cy + (up ? -0.2 : 0.14), 0.7, 0.2, hex("#f2a516"))
+        g.tri(cx + 1.25, cy - 0.12, cx + 2.15, cy + 0.08, cx + 1.25, cy + 0.28, hex("#ff7a1a"))
+        g.disc(cx + 0.55, cy - 0.18, 0.3, Color.white)
+        g.disc(cx + 0.65, cy - 0.18, 0.14, hex("#111111"))
+    }
+
     override func draw(_ g: Grid) {
         let s = score
-        let bg = s < 20 ? BG1 : (s < 40 ? BG2 : BG3)
-        let wall = s < 20 ? LGREEN : (s < 40 ? CYAN : RED)
-        g.frame(W, H, ORANGE, ORANGE, bg)
+        g.themed("bird", s < 20 ? hex("#3b8be8") : (s < 40 ? hex("#7b4fd0") : hex("#c0392b")))
+        g.scroll = dist
         if !started {
             g.center(birdY, "TAP TO START", WHITE, W)
-            g.inner(birdX - 1, birdY, "╣█╠", YELLOW)
+            bird(g, birdY, false)
             return
         }
-        for y in 1...H {
-            if pipeX >= 1 && pipeX <= Double(W) && (Double(y) < Double(gapY) || y >= gapY + gap) {
-                g.inner(pipeX - 1, y, "▓▒▒▓", wall)
+        let wall = s < 20 ? hex("#3fbf4a") : (s < 40 ? hex("#2fb5c9") : hex("#d9453a"))
+        if pipeX >= 1 && pipeX <= Double(W) {
+            let x = pipeX - 1
+            let topH = Double(gapY - 1)
+            if topH > 0 {
+                g.rect(x, 1, 4, topH, wall, 3, 0, 1)
+                g.rect(x - 0.3, Double(gapY) - 1.0, 4.6, 1.0, wall, 5, 0, 1)
+            }
+            let botY = Double(gapY + gap)
+            if botY <= Double(H) {
+                g.rect(x, botY, 4, Double(H) + 1 - botY, wall, 3, 0, 1)
+                g.rect(x - 0.3, botY, 4.6, 1.0, wall, 5, 0, 1)
             }
         }
-        let b = birdX - 1
-        if vel < 0 {
-            g.inner(b, birdY, "╣", YELLOW)
-            g.inner(b + 1, birdY, "▼", RED)
-            g.inner(b + 2, birdY, "╠", YELLOW)
-        } else {
-            g.inner(b, birdY, vel > 0 ? "╣█╠" : "╣▓╠", YELLOW)
-        }
+        bird(g, birdY, vel < 0)
     }
 
     override func hud() -> [Seg] {
@@ -82,6 +96,7 @@ final class Dino: TermGame {
     private var cactusH = 3
     private var speed = 0.4
     private var jump = false
+    private var dist = 0.0
 
     init(_ o: GameOpts) { best = o.best; super.init(58, 19) }
 
@@ -95,6 +110,7 @@ final class Dino: TermGame {
         vel = min(maxFall, vel + 0.026)
         dinoY = min(Double(ground), dinoY + vel)
         cactusX -= speed
+        dist += speed
         if cactusX < -3 {
             cactusX = Double(W); cactusH = rnd(2) + 2; score += 1
             if Int(score) % 5 == 0 { speed = min(0.9, speed + 0.075) }
@@ -102,19 +118,61 @@ final class Dino: TermGame {
         if Double(dinoX + 4) >= cactusX && Double(dinoX) <= cactusX + 2 && dinoY >= Double(ground - cactusH + 1) { over = true }
     }
 
+    private func wrapD(_ v: Double, _ m: Double) -> Double {
+        let r = v.truncatingRemainder(dividingBy: m)
+        return r < 0 ? r + m : r
+    }
+
+    private func dinoSprite(_ g: Grid) {
+        let x0 = Double(dinoX - 1)
+        let y0 = dinoY - 1
+        let body = hex("#6bbf59"), dark = hex("#3f8f36")
+        let air = dinoY < Double(ground)
+        let phase = Int(nowSec() * 1000 / 90) % 2 == 0
+        let h1 = (air || phase) ? 0.55 : 0.3
+        let h2 = (air || !phase) ? 0.55 : 0.3
+        g.rect(x0 + 1.25, y0 + 2.0 - h1, 0.62, h1, dark, 3, 0, 4)
+        g.rect(x0 + 2.45, y0 + 2.0 - h2, 0.62, h2, dark, 3, 0, 4)
+        g.tri(x0 + 0.0, y0 + 0.95, x0 + 1.3, y0 + 0.55, x0 + 1.3, y0 + 1.35, dark)
+        g.rect(x0 + 0.9, y0 + 0.5, 2.6, 1.1, body, 10, 0, 0)
+        g.rect(x0 + 1.2, y0 + 1.18, 2.0, 0.28, hex("#b5e39a"), 4, 0, 4)
+        g.rect(x0 + 2.9, y0 + 0.0, 2.05, 0.9, body, 9, 0, 0)
+        for i in 0...2 {
+            let o = Double(i) * 0.7
+            g.tri(x0 + 1.1 + o, y0 + 0.55, x0 + 1.4 + o, y0 + 0.15, x0 + 1.7 + o, y0 + 0.55, dark)
+        }
+        g.disc(x0 + 4.1, y0 + 0.3, 0.22, Color.white)
+        g.disc(x0 + 4.2, y0 + 0.3, 0.1, hex("#111111"))
+        g.rect(x0 + 3.9, y0 + 0.62, 0.95, 0.08, dark, 0, 0, 4)
+    }
+
     override func draw(_ g: Grid) {
-        g.frame(W, H, BORDER, BORDER, BG)
-        if !started { g.center(H / 2, " TAP TO START ", BLACK, W); return }
-        for c in clouds {
-            g.inner(c.0 - 1, c.1, " ▄▄▄ ", CLOUD)
-            g.inner(c.0 - 1, c.1 + 1, "█████", CLOUD)
+        g.themed("dino")
+        g.scroll = dist
+        // talaj
+        g.rect(0, ground + 1, W, H - ground, hex("#d9a35f"), 0, 0, 4)
+        g.rect(0, ground + 1, W, 0.2, hex("#8a5a2b"), 0, 0, 4)
+        for i in 0..<16 {
+            let x = wrapD(Double(i) * 3.7 - dist, Double(W))
+            g.rect(x, Double(ground) + 1.55 + Double(i % 3) * 0.3, 0.5 + Double(i % 3) * 0.25, 0.14, hex("#b5834a"), 2, 0, 4)
         }
-        g.inner(0, ground + 1, rep("━", W), GROUNDC)
+        if !started {
+            g.center(H / 2, " TAP TO START ", hex("#4a230c"), W)
+            dinoSprite(g)
+            return
+        }
         if cactusX >= 1 && cactusX <= Double(W - 3) {
-            for y in (ground - cactusH + 1)...ground { g.inner(cactusX - 1, y, "█▄█", CACTUS) }
+            let x0 = cactusX - 1
+            let hh = Double(cactusH)
+            let top = Double(ground - cactusH + 1)
+            let c = hex("#3fa24f")
+            g.rect(x0 + 1.0, top, 1.0, hh, c, 7, 0, 1)
+            g.rect(x0 + 0.1, top + hh * 0.42, 1.0, 0.45, c, 5, 0, 1)
+            g.rect(x0 + 0.1, top + hh * 0.12, 0.45, hh * 0.5, c, 5, 0, 1)
+            g.rect(x0 + 1.95, top + hh * 0.55, 1.0, 0.45, c, 5, 0, 1)
+            g.rect(x0 + 2.5, top + hh * 0.25, 0.45, hh * 0.55, c, 5, 0, 1)
         }
-        g.inner(dinoX - 1, dinoY - 1, "▓▀█▀▓", DINOA)
-        g.inner(dinoX - 1, dinoY, "▓███▓", DINOB)
+        dinoSprite(g)
     }
 
     override func hud() -> [Seg] {
@@ -153,6 +211,9 @@ final class Pong: TermGame {
     private var wallDie = 0.0
     private var level = 1
     private var impulse = 0.0
+    private var trX = [Double](repeating: 0, count: 8)
+    private var trY = [Double](repeating: 0, count: 8)
+    private var trN = 0
 
     init(_ o: GameOpts) {
         best = o.best
@@ -228,15 +289,36 @@ final class Pong: TermGame {
             }
         }
         if by >= Double(H) { by = Double(H); over = true }
+        for i in stride(from: 7, to: 0, by: -1) { trX[i] = trX[i - 1]; trY[i] = trY[i - 1] }
+        trX[0] = bx; trY[0] = by
+        if trN < 8 { trN += 1 }
+    }
+
+    private func ballColor() -> Color {
+        switch ball {
+        case "🟠": return hex("#ff9a1f")
+        case "🔵": return hex("#3f8cff")
+        case "🟢": return hex("#34d56b")
+        case "🟣": return hex("#a95cff")
+        case "🟡": return hex("#ffe03a")
+        default: return hex("#ff4545")
+        }
     }
 
     override func draw(_ g: Grid) {
-        g.frame(W, H, BORDER, GLOW, BG)
+        g.themed("pong")
         let t = nowSec()
-        if started && t < yellowEnd { g.inner(0, paddleY, rep("▒", W), BLK[3] ?? WHITE) }
-        if wallY != -1 { g.inner(wallX - 1, wallY, "▓▓▓▓", BLK[wallType] ?? WHITE) }
-        g.inner(px - 1, paddleY, rep("▓", pw), pad)
-        g.inner(bx - 1, by, ball, WHITE)
+        if started && t < yellowEnd { g.rect(0, Double(paddleY) + 0.6, W, 0.28, BLK[3] ?? WHITE, 3, 8, 4) }
+        if wallY != -1 { g.rect(wallX - 1, Double(wallY) + 0.08, 4, 0.84, BLK[wallType] ?? WHITE, 8, 10, 0) }
+        g.rect(px - 1, Double(paddleY) + 0.08, pw, 0.84, pad, 9, 10, 0)
+        g.rect(px - 1 + 0.4, Double(paddleY) + 0.16, Double(pw) - 0.8, 0.12, Color.white.opacity(0.55), 3, 0, 4)
+        let bc = ballColor()
+        if started {
+            for i in 1..<max(1, trN) {
+                g.disc(trX[i], trY[i] + 0.5, 0.62 - Double(i) * 0.065, bc.opacity(0.38 - Double(i) * 0.04))
+            }
+        }
+        g.disc(bx, by + 0.5, 0.7, bc, 9)
         if !started {
             g.center(H / 2, "TAP TO START", WHITE, W)
             g.center(H / 2 + 2, "DRAG / TAP: MOVE (LEFT SIDE / RIGHT SIDE)", HUDC, W)
@@ -374,24 +456,82 @@ final class Space: TermGame {
         }
     }
 
+    private func drawShip(_ g: Grid, _ flick: Double) {
+        let v = max(0, SPACE_SHIPS.firstIndex(of: ship) ?? 0)
+        let bodyC = [hex("#af87ff"), hex("#ff8a3c"), hex("#3fd0c0"), hex("#7fe3ff")][v]
+        let wingC = [hex("#7a55d6"), hex("#d9601c"), hex("#22988a"), hex("#4db0d6")][v]
+        let span = [3.5, 3.3, 2.7, 3.0][v]
+        let cx = px + 3.5
+        let y0 = 17.25
+        g.tri(cx - 0.3, y0 + 1.75, cx, y0 + 1.75 + 0.3 + 0.25 * flick, cx + 0.3, y0 + 1.75, hex("#ffa23a"))
+        g.tri(cx - span, y0 + 1.75, cx - 0.5, y0 + 0.45, cx - 0.5, y0 + 1.75, wingC)
+        g.tri(cx + span, y0 + 1.75, cx + 0.5, y0 + 0.45, cx + 0.5, y0 + 1.75, wingC)
+        g.rect(cx - 0.55, y0 + 0.05, 1.1, 1.7, bodyC, 8, 8, 1)
+        g.tri(cx - 0.55, y0 + 0.12, cx, y0 - 0.5, cx + 0.55, y0 + 0.12, bodyC)
+        g.ell(cx, y0 + 0.75, 0.26, 0.24, hex("#9fe8ff"))
+    }
+
+    private func drawEnemy(_ g: Grid, _ i: Int, _ col: Color, _ t: Double) {
+        let x = ex[i], y = ey[i]
+        let cx = x + 1.0
+        let white = Color.white, black = hex("#111111")
+        switch et[i] {
+        case 0:
+            g.rect(x + 0.35, y - 0.02, 0.12, 0.22, col, 0, 0, 4)
+            g.rect(x + 1.53, y - 0.02, 0.12, 0.22, col, 0, 0, 4)
+            g.rect(x + 0.1, y + 0.15, 1.8, 0.68, col, 7, 7, 0)
+            g.rect(x + 0.2, y + 0.78, 0.4, 0.22, col, 2, 0, 4)
+            g.rect(x + 1.4, y + 0.78, 0.4, 0.22, col, 2, 0, 4)
+            g.disc(x + 0.62, y + 0.45, 0.18, white)
+            g.disc(x + 1.38, y + 0.45, 0.18, white)
+            g.disc(x + 0.66, y + 0.47, 0.08, black)
+            g.disc(x + 1.42, y + 0.47, 0.08, black)
+        case 1:
+            g.ell(cx, y + 0.32, 0.55, 0.26, hex("#9fe8ff"))
+            g.ell(cx, y + 0.6, 1.0, 0.24, col, 7)
+            for k in -1...1 {
+                g.disc(cx + Double(k) * 0.55, y + 0.62, 0.1, Int(t * 6) % 3 == k + 1 ? white : hex("#ffe03a"))
+            }
+        default:
+            g.ell(cx, y + 0.45, 0.85, 0.42, col, 7)
+            g.ell(cx - 0.42, y + 0.45, 0.3, 0.14, black)
+            g.ell(cx + 0.42, y + 0.45, 0.3, 0.14, black)
+        }
+    }
+
     override func draw(_ g: Grid) {
-        g.frame(W, H, BORDER, GLOW, BG)
+        g.themed("space")
+        let t = nowSec()
+        let flick = 0.5 + 0.5 * sin(t * 40)
         if !started {
             g.center(5, "TAP TO START", WHITE, W)
             g.center(7, "DRAG: MOVE (LEFT / RIGHT)", HUDC, W)
-            g.center(9, "TAP: SHOOT  |  CATCH THE DROPPED 🔶 OR ⭐", BLUE, W)
+            g.center(9, "TAP: SHOOT  |  CATCH THE DROPPED POWER-UPS", BLUE, W)
             g.center(12, "[ ARSENAL SETUP ]", YELLOW, W)
             g.inner(5, 13, "BULLET: ", WHITE); g.inner(13, 13, bulletLabel, bulletC)
-            g.inner(20, 13, " | SHIP: ", WHITE); g.inner(29, 13, ship, PURPLE)
+            g.inner(20, 13, " | SHIP:", WHITE)
+            drawShip(g, flick)
             return
         }
-        if pwActive { g.inner(pwX, pwY, pwType == 2 ? "🔶" : "⭐", YELLOW) }
-        let r3 = wave % 2 == 1 ? GREEN : BLUE
-        for i in 0..<18 where ea[i] {
-            g.inner(ex[i], ey[i], ENEMY[et[i]], i < 6 ? PURPLE : (i < 12 ? YELLOW : r3))
+        if pwActive {
+            let cx = pwX + 1.0, cy = pwY + 0.5
+            let pulse = 0.5 + 0.5 * sin(t * 8)
+            if pwType == 2 {
+                g.disc(cx, cy, 0.9 + 0.2 * pulse, hex("#ff9a1f").opacity(0.3))
+                g.tri(cx - 0.7, cy, cx, cy - 0.5, cx + 0.7, cy, hex("#ffb347"))
+                g.tri(cx - 0.7, cy, cx, cy + 0.5, cx + 0.7, cy, hex("#e0701a"))
+            } else {
+                g.disc(cx, cy, 0.9 + 0.2 * pulse, hex("#ffe03a").opacity(0.3))
+                g.tri(cx - 0.8, cy + 0.25, cx, cy - 0.6, cx + 0.8, cy + 0.25, hex("#ffe03a"))
+                g.tri(cx - 0.8, cy - 0.15, cx, cy + 0.5, cx + 0.8, cy - 0.15, hex("#ffc107"))
+            }
         }
-        for b in bullets where b.a { g.inner(b.x, b.y, "|", bulletC) }
-        g.inner(px, 18, ship, PURPLE)
+        let r3 = wave % 2 == 1 ? hex("#4ce06a") : hex("#4cb8ff")
+        for i in 0..<18 where ea[i] {
+            drawEnemy(g, i, i < 6 ? hex("#b48cff") : (i < 12 ? hex("#ffd43b") : r3), t)
+        }
+        for b in bullets where b.a { g.rect(b.x + 0.38, b.y, 0.24, 0.85, bulletC, 4, 8, 0) }
+        drawShip(g, flick)
     }
 
     override func hud() -> [Seg] {
@@ -488,21 +628,37 @@ final class Jump: TermGame {
         if py > Double(H) { over = true }
     }
 
+    private func hero(_ g: Grid, _ y0: Double) {
+        let x0 = px - 3
+        g.rect(x0 + 0.9, y0 + 1.62, 1.0, 0.38, hex("#3a2a66"), 4, 0, 4)
+        g.rect(x0 + 3.1, y0 + 1.62, 1.0, 0.38, hex("#3a2a66"), 4, 0, 4)
+        g.rect(x0 + 0.4, y0 + 0.15, 4.2, 1.55, player, 12, 8, 0)
+        g.rect(x0 + 0.9, y0 + 1.35, 3.2, 0.3, Color.black.opacity(0.35), 4, 0, 4)
+        g.disc(x0 + 1.75, y0 + 0.72, 0.34, Color.white)
+        g.disc(x0 + 3.25, y0 + 0.72, 0.34, Color.white)
+        g.disc(x0 + 1.9, y0 + 0.74, 0.15, hex("#111111"))
+        g.disc(x0 + 3.4, y0 + 0.74, 0.15, hex("#111111"))
+    }
+
     override func draw(_ g: Grid) {
-        g.frame(W, H, BORDER, GLOW, BG)
+        g.themed("jump")
+        g.scroll = score
         if !started {
             g.center(H / 2 - 2, "TAP TO JUMP START", WHITE, W)
             g.center(H / 2, "CONTROLS: TAP / SWIPE LEFT | RIGHT", HUDC, W)
-            g.inner(px - 3, H - 3, "▓▀█▀▓", player)
-            g.inner(px - 3, H - 2, "▓███▓", player)
+            hero(g, Double(H - 3))
             return
         }
-        if ground { g.inner(0, groundY, rep("█", W), GREEN) }
-        for p in pl where p.a {
-            g.inner(p.x - 1, p.y, rep("█", 10), p.max == -2 ? PURPLE : (p.max != -1 ? YELLOW : CYAN))
+        if ground {
+            g.rect(0, groundY, W, Double(H) + 1 - groundY, hex("#8a5a2b"), 0, 0, 4)
+            g.rect(0, groundY, W, 0.5, hex("#4cc15a"), 3, 0, 0)
         }
-        g.inner(px - 3, py - 1, "▓▀█▀▓", player)
-        g.inner(px - 3, py, "▓███▓", player)
+        for p in pl where p.a {
+            let c = p.max == -2 ? hex("#b06cff") : (p.max != -1 ? hex("#ffc83d") : hex("#59c95a"))
+            g.rect(p.x - 1, p.y + 0.15, 10, 0.7, c, 8, 0, 0)
+            g.rect(p.x - 0.8, p.y + 0.2, 9.6, 0.12, Color.white.opacity(0.5), 3, 0, 4)
+        }
+        hero(g, py - 1)
     }
 
     override func hud() -> [Seg] {
@@ -554,11 +710,41 @@ final class Snake: TermGame {
     }
 
     override func draw(_ g: Grid) {
-        g.frame(gw * 2, gh, BORDER, BORDER, BG)
-        for y in 1...gh { for x in 1...gw where (x + y) % 2 == 0 { g.inner((x - 1) * 2, y, "░░", GRID) } }
-        let blink = Int(nowSec() * 1000 / 300) % 2 == 0
-        g.inner((food.x - 1) * 2, food.y, blink ? "██" : "▓▓", FOOD)
-        for (i, p) in body.enumerated() { g.inner((p.x - 1) * 2, p.y, "██", i == 0 ? HEAD : BODY) }
+        g.themed("snake")
+        let t = nowSec()
+        // alma
+        let fx = Double((food.x - 1) * 2) + 1.0
+        let fy = Double(food.y) + 0.5
+        let pulse = 0.88 + 0.12 * sin(t * 6)
+        g.disc(fx, fy, 0.78 * pulse, hex("#ff3355"), 8)
+        g.disc(fx - 0.25, fy - 0.2, 0.16, Color.white.opacity(0.67))
+        g.rect(fx - 0.06, Double(food.y) + 0.02, 0.12, 0.22, hex("#6b3a1e"), 1, 0, 4)
+        g.ell(fx + 0.3, Double(food.y) + 0.14, 0.3, 0.1, hex("#4cd964"))
+        // kígyó: összekötött, lekerekített szakaszok
+        for i in stride(from: body.count - 1, through: 0, by: -1) {
+            let p = body[i]
+            let x = Double((p.x - 1) * 2)
+            let c = i == 0 ? hex("#8cff9e") : (i % 2 == 0 ? hex("#2fd65a") : hex("#27c04f"))
+            if i + 1 < body.count {
+                let q = body[i + 1]
+                let bx = Double(min(p.x, q.x))
+                let by = Double(min(p.y, q.y))
+                if p.y == q.y { g.rect((bx - 1) * 2 + 0.2, Double(p.y) + 0.12, 3.6, 0.76, c, 6, 0, 0) }
+                else { g.rect(x + 0.2, by + 0.12, 1.6, 1.76, c, 6, 0, 0) }
+            }
+            g.rect(x + 0.06, Double(p.y) + 0.06, 1.88, 0.88, c, 9, i == 0 ? 8 : 0, 0)
+        }
+        let hd = body[0]
+        let hx = Double((hd.x - 1) * 2) + 1.0
+        let hy = Double(hd.y) + 0.5
+        let ex1 = dx != 0 ? 0.25 * Double(dx) : 0.0
+        let ey1 = dy != 0 ? 0.2 * Double(dy) : 0.0
+        let sx = dy != 0 ? 0.45 : 0.0
+        let sy = dx != 0 ? 0.2 : 0.0
+        for k in [-1.0, 1.0] {
+            g.disc(hx + ex1 + k * sx, hy + ey1 + k * sy, 0.26, Color.white)
+            g.disc(hx + ex1 * 1.8 + k * sx, hy + ey1 * 1.8 + k * sy, 0.12, hex("#111111"))
+        }
         if !started {
             g.center(5, "TAP TO START", WHITE, gw * 2)
             g.center(7, "JOYSTICK: IRÁNY", HUDC, gw * 2)

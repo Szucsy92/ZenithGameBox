@@ -95,21 +95,40 @@ class Jump(o: GameOpts) : TermGame(58, 19) {
         if (py > H) over = true
     }
 
+    private fun hero(g: Grid, y0: Double) {
+        val x0 = px - 3
+        val dark = alphaOf(0xFF000000.toInt(), 0.35f)
+        g.rect(x0 + 0.9, y0 + 1.62, 1.0, 0.38, 0xFF3A2A66.toInt(), 4f, 0f, 4)
+        g.rect(x0 + 3.1, y0 + 1.62, 1.0, 0.38, 0xFF3A2A66.toInt(), 4f, 0f, 4)
+        g.rect(x0 + 0.4, y0 + 0.15, 4.2, 1.55, player, 12f, 8f, 0)
+        g.rect(x0 + 0.9, y0 + 1.35, 3.2, 0.3, dark, 4f, 0f, 4)
+        g.disc(x0 + 1.75, y0 + 0.72, 0.34, 0xFFFFFFFF.toInt())
+        g.disc(x0 + 3.25, y0 + 0.72, 0.34, 0xFFFFFFFF.toInt())
+        g.disc(x0 + 1.9, y0 + 0.74, 0.15, 0xFF111111.toInt())
+        g.disc(x0 + 3.4, y0 + 0.74, 0.15, 0xFF111111.toInt())
+    }
+
     override fun draw(g: Grid) {
-        g.frame(W, H, BORDER, GLOW, BG)
+        g.themed("jump")
+        g.scroll = score.toFloat()
         if (!started) {
             g.center(H / 2 - 2, "TAP TO JUMP START", WHITE, W)
             g.center(H / 2, "CONTROLS: TAP / SWIPE LEFT | RIGHT", HUD_C, W)
-            g.inner(px - 3, H - 3, "▓▀█▀▓", player)
-            g.inner(px - 3, H - 2, "▓███▓", player)
+            hero(g, (H - 3).toDouble())
             return
         }
-        if (ground) g.inner(0, groundY, "█".rep(W), GREEN)
-        for (p in pl) {
-            if (p.a) g.inner(p.x - 1, p.y, "█".rep(10), if (p.max == -2) PURPLE else if (p.max != -1) YELLOW else CYAN)
+        if (ground) {
+            g.rect(0, groundY, W, H + 1 - groundY, 0xFF8A5A2B.toInt(), 0f, 0f, 4)
+            g.rect(0, groundY, W, 0.5, 0xFF4CC15A.toInt(), 3f, 0f, 0)
         }
-        g.inner(px - 3, py - 1, "▓▀█▀▓", player)
-        g.inner(px - 3, py, "▓███▓", player)
+        for (p in pl) {
+            if (p.a) {
+                val c = if (p.max == -2) 0xFFB06CFF.toInt() else if (p.max != -1) 0xFFFFC83D.toInt() else 0xFF59C95A.toInt()
+                g.rect(p.x - 1, p.y + 0.15, 10, 0.7, c, 8f, 0f, 0)
+                g.rect(p.x - 0.8, p.y + 0.2, 9.6, 0.12, alphaOf(0xFFFFFFFF.toInt(), 0.5f), 3f, 0f, 4)
+            }
+        }
+        hero(g, py - 1)
     }
 
     override fun hud(): List<Seg> {
