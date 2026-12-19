@@ -561,6 +561,7 @@ struct PlayerView: View {
                             }
                         }
                     }
+                    if let cd = def.options.first(where: { $0.key == "color" }) { colorRow(cd).padding(.top, 8) }
                     ZStack {
                         if let gm = runner.game as? Memory {
                             MemoryBoard(game: gm, time: now) { c, r in runner.memoryTap(c, r) }
@@ -608,6 +609,16 @@ struct PlayerView: View {
                         if let gm = runner.game as? Pinball {
                             PinballBoard(game: gm, time: now)
                             FlipperTouchLayer { side, down in runner.flipHold(side, down) }
+                            if phase == .setup, let cd = def.options.first(where: { $0.key == "color" }) {
+                                VStack {
+                                    Spacer()
+                                    colorRow(cd)
+                                        .padding(.horizontal, 12).padding(.vertical, 8)
+                                        .background(Z.bg.opacity(0.9))
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .padding(.bottom, 16)
+                                }
+                            }
                             if phase == .setup || phase == .over {
                                 VStack(spacing: 6) {
                                     if phase == .over {
@@ -652,6 +663,28 @@ struct PlayerView: View {
             .background(Z.bg)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.border, lineWidth: 2))
+    }
+
+    /// Színválasztó pöttyök (a játék indítása előtt).
+    private func colorRow(_ d: OptDef) -> some View {
+        HStack(spacing: 8) {
+            Text("\(d.label):")
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundColor(Z.mutedFg)
+            ForEach(d.choices.indices, id: \.self) { ci in
+                let c = d.choices[ci]
+                let chosen = (opts[d.key] ?? d.choices.first?.value) == c.value
+                Button(action: {
+                    runner.setOpt(d.key, c.value)
+                    opts[d.key] = c.value
+                }) {
+                    Circle()
+                        .fill(c.color ?? Color.white)
+                        .frame(width: 30, height: 30)
+                        .overlay(Circle().stroke(chosen ? Z.fg : Z.border, lineWidth: chosen ? 3 : 1))
+                }
+            }
+        }
     }
 
     private var optionsPanel: some View {
@@ -717,8 +750,8 @@ struct PlayerView: View {
                         .padding(.horizontal, 6).padding(.top, 2).padding(.bottom, 6)
                 }
                 GeometryReader { area in
-                    // A rács legfeljebb 1,6-szoros nyújtással tölti ki a területet (nagyobb karakterek).
-                    let cap = 1.6
+                    // Torzításmentes: a rács az eredeti oldalarányával tölti ki a területet.
+                    let cap = 1.0
                     let h0 = min(area.size.height, area.size.width / runner.aspect * cap)
                     let w0 = min(area.size.width, h0 * runner.aspect * cap)
                     ZStack(alignment: .bottom) {
@@ -819,17 +852,17 @@ struct MemoryBoard: View {
                     let top = cy - g.ch / 2
                     let corner = CGSize(width: radius * sx, height: radius)
                     if p < 0.5 {
-                        ctx.fill(Path(roundedRect: CGRect(x: left, y: top, width: w, height: g.ch), cornerSize: corner), with: .color(memoryBack))
+                        ctx.fill(Path(roundedRect: CGRect(x: left, y: top, width: w, height: g.ch), cornerSize: corner), with: .color(game.backColor))
                         let inset = min(g.cw, g.ch) * 0.1
                         let iw = w - inset * 2 * sx
                         if iw > 2 {
                             ctx.stroke(
                                 Path(roundedRect: CGRect(x: cx - iw / 2, y: top + inset, width: iw, height: g.ch - inset * 2),
                                      cornerSize: CGSize(width: radius * 0.6 * sx, height: radius * 0.6)),
-                                with: .color(memoryBackLine), lineWidth: 2)
+                                with: .color(tlight(game.backColor, 0.3)), lineWidth: 2)
                         }
                         let dot = min(g.cw, g.ch) * 0.12
-                        ctx.fill(Path(ellipseIn: CGRect(x: cx - dot * sx, y: cy - dot, width: dot * 2 * sx, height: dot * 2)), with: .color(memoryBackLine))
+                        ctx.fill(Path(ellipseIn: CGRect(x: cx - dot * sx, y: cy - dot, width: dot * 2 * sx, height: dot * 2)), with: .color(tlight(game.backColor, 0.3)))
                     } else {
                         let done = game.cardDone(i)
                         let face = done ? memoryFaceDone : memoryFace
@@ -1046,7 +1079,7 @@ private func drawPinball(_ c: inout GraphicsContext, _ g: Pinball) {
     if g.state != 2 {
         c.fill(Path(ellipseIn: CGRect(x: g.bx - 10 + 3, y: g.by - 10 + 4, width: 20, height: 20)), with: .color(Color.black.opacity(0.33)))
         c.fill(Path(ellipseIn: CGRect(x: g.bx - 10, y: g.by - 10, width: 20, height: 20)), with: .radialGradient(
-            Gradient(colors: [.white, hex("#b8c0d8"), hex("#59607e")]),
+            Gradient(colors: [tlight(g.ballColor, 0.75), g.ballColor, tdark(g.ballColor, 0.6)]),
             center: CGPoint(x: g.bx - 3.5, y: g.by - 3.5), startRadius: 0, endRadius: 13))
     }
 

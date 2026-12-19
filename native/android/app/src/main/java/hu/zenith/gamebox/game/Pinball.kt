@@ -24,6 +24,7 @@ class PCirc(val x: Double, val y: Double, val r: Double, val k: Int)
  */
 class Pinball(o: GameOpts) : TermGame(20, 20) {
     private val best = o.best
+    val ballColor: Int = charColorOf(o, "#d5dcf2")
     private val vibrate = o.vibrate
 
     override val customBoard: Boolean = true

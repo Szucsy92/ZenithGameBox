@@ -16,6 +16,7 @@ private val BG3 = hex("#5f0000")
 
 class Bird(o: GameOpts) : TermGame(58, 19) {
     private val best = o.best
+    private val body: Int = charColorOf(o, "#ffd23f")
     private val gap = 6
     private val birdX = 10
     private val flapV = -0.5
@@ -47,12 +48,22 @@ class Bird(o: GameOpts) : TermGame(58, 19) {
     private fun bird(g: Grid, y: Double, up: Boolean) {
         val cx = birdX - 1 + 1.5
         val cy = y + 0.5
-        g.tri(cx - 1.3, cy - 0.1, cx - 2.1, cy - 0.45, cx - 1.3, cy + 0.3, 0xFFE0901A.toInt())
-        g.ell(cx, cy, 1.45, 0.52, 0xFFFFD23F.toInt(), 6f)
-        g.ell(cx - 0.35, cy + (if (up) -0.2 else 0.14), 0.7, 0.2, 0xFFF2A516.toInt())
-        g.tri(cx + 1.25, cy - 0.12, cx + 2.15, cy + 0.08, cx + 1.25, cy + 0.28, 0xFFFF7A1A.toInt())
-        g.disc(cx + 0.55, cy - 0.18, 0.3, 0xFFFFFFFF.toInt())
-        g.disc(cx + 0.65, cy - 0.18, 0.14, 0xFF111111.toInt())
+        val ink = 0xFF2B1A08.toInt()
+        val wing = darker(body, 0.22f)
+        val tail = darker(body, 0.4f)
+        val beak = 0xFFFF7A1A.toInt()
+        // sötét körvonal (teljesen fedő, nem átlátszó)
+        g.tri(cx - 1.25, cy - 0.2, cx - 2.3, cy - 0.6, cx - 1.25, cy + 0.42, ink)
+        g.ell(cx, cy, 1.62, 0.66, ink)
+        g.tri(cx + 1.2, cy - 0.26, cx + 2.3, cy + 0.08, cx + 1.2, cy + 0.42, ink)
+        // kitöltés
+        g.tri(cx - 1.3, cy - 0.1, cx - 2.1, cy - 0.45, cx - 1.3, cy + 0.3, tail)
+        g.ell(cx, cy, 1.5, 0.55, body)
+        g.ell(cx - 0.1, cy + 0.22, 0.95, 0.2, lighter(body, 0.45f))
+        g.ell(cx - 0.35, cy + (if (up) -0.2 else 0.14), 0.7, 0.22, wing)
+        g.tri(cx + 1.25, cy - 0.12, cx + 2.15, cy + 0.08, cx + 1.25, cy + 0.28, beak)
+        g.disc(cx + 0.55, cy - 0.18, 0.32, 0xFFFFFFFF.toInt())
+        g.disc(cx + 0.65, cy - 0.18, 0.15, 0xFF111111.toInt())
     }
 
     override fun draw(g: Grid) {

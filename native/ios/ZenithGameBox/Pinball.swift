@@ -31,6 +31,7 @@ final class Pinball: TermGame {
     static let LANE_Y = 650.0
 
     private let best: Int
+    let ballColor: Color
     private let vibrate: () -> Void
 
     private var pts = 0
@@ -72,6 +73,7 @@ final class Pinball: TermGame {
     init(_ o: GameOpts) {
         best = o.best
         vibrate = o.vibrate
+        ballColor = charColorOf(o, "#d5dcf2")
         super.init(20, 20)
         build()
     }

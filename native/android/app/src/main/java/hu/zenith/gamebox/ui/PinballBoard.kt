@@ -21,6 +21,8 @@ import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import hu.zenith.gamebox.game.PIN_H
+import hu.zenith.gamebox.game.darker
+import hu.zenith.gamebox.game.lighter
 import hu.zenith.gamebox.game.PIN_W
 import hu.zenith.gamebox.game.Pinball
 import kotlin.math.cos
@@ -210,7 +212,7 @@ private fun DrawScope.drawTable(g: Pinball, paint: android.graphics.Paint) {
         drawCircle(Color(0x55000000), 10f, Offset(bx + 3f, by + 4f))
         drawCircle(
             Brush.radialGradient(
-                listOf(Color.White, Color(0xFFB8C0D8), Color(0xFF59607E)),
+                listOf(Color(lighter(g.ballColor, 0.75f)), Color(g.ballColor), Color(darker(g.ballColor, 0.6f))),
                 center = Offset(bx - 3.5f, by - 3.5f), radius = 13f,
             ),
             10f, Offset(bx, by),

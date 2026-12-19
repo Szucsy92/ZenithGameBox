@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -89,6 +90,7 @@ import hu.zenith.gamebox.game.GameDef
 import hu.zenith.gamebox.game.GameOpts
 import hu.zenith.gamebox.game.MEMORY_DEFAULT_SIZE
 import hu.zenith.gamebox.game.Memory
+import hu.zenith.gamebox.game.OptDef
 import hu.zenith.gamebox.game.Pinball
 import hu.zenith.gamebox.game.memorySizeLabel
 import hu.zenith.gamebox.game.Grid
@@ -468,6 +470,12 @@ private fun PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long) -> Unit, la
         gm.tapAt(c, r)
     }
 
+    fun pickColor(v: String) {
+        if (st.opts["color"] == v) return
+        prefs.setOpt(def.id, "color", v)
+        st.opts = st.opts + ("color" to v)
+    }
+
     fun memorySize(v: String) {
         if (st.opts["size"] == v) return
         prefs.setOpt(def.id, "size", v)
@@ -480,11 +488,13 @@ private fun PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long) -> Unit, la
             def = def, st = st, holder = holder,
             onCard = { c, r -> memoryTap(c, r) },
             onSize = { memorySize(it) },
+            onColor = { pickColor(it) },
             landscape = landscape,
             modifier = m,
         ) else if (def.id == "flipper") PinballScreen(
             def = def, st = st, holder = holder,
             onHold = { side, down -> flipHold(side, down) },
+            onColor = { pickColor(it) },
             landscape = landscape,
             modifier = m,
         ) else GameScreen(def = def, st = st, holder = holder, prefs = prefs, landscape = landscape, modifier = m)
@@ -551,8 +561,8 @@ private fun GameScreen(
                 Text(hudAnn, color = Z.Foreground, fontSize = 11.sp, fontFamily = Z.Term, modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 6.dp))
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                // A rács legfeljebb 1,6-szoros nyújtással tölti ki a területet (nagyobb karakterek).
-                val cap = 1.6f
+                // Torzításmentes: a rács az eredeti oldalarányával tölti ki a területet.
+                val cap = 1.0f
                 val h0 = minOf(maxHeight, maxWidth / st.aspect * cap)
                 val w0 = minOf(maxWidth, h0 * (st.aspect * cap))
                 GridCanvas(
@@ -648,6 +658,7 @@ private fun MemoryScreen(
     holder: GridHolder,
     onCard: (Int, Int) -> Unit,
     onSize: (String) -> Unit,
+    onColor: (String) -> Unit,
     landscape: Boolean,
     modifier: Modifier,
 ) {
@@ -672,7 +683,7 @@ private fun MemoryScreen(
             // Pályaméret (oszlop×sor)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val current = st.opts["size"] ?: MEMORY_DEFAULT_SIZE
-                for (c in def.options.firstOrNull()?.choices.orEmpty()) {
+                for (c in def.options.firstOrNull { it.key == "size" }?.choices.orEmpty()) {
                     val chosen = current == c.value
                     val bs = RoundedCornerShape(6.dp)
                     Box(
@@ -692,6 +703,7 @@ private fun MemoryScreen(
                     }
                 }
             }
+            def.options.firstOrNull { it.key == "color" }?.let { ColorRow(it, st.opts["color"], onColor, Modifier.padding(top = 8.dp)) }
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp)) {
                 if (gm != null) {
                     MemoryBoard(gm, holder, onCard, Modifier.fillMaxSize())
@@ -718,12 +730,33 @@ private fun MemoryScreen(
     }
 }
 
+/** Színválasztó pöttyök (a játék indítása előtt). */
+@Composable
+private fun ColorRow(d: OptDef, current: String?, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+    val cur = current?.takeIf { it.isNotEmpty() } ?: d.choices.firstOrNull()?.value
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("${d.label}:", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
+        for (c in d.choices) {
+            val chosen = cur == c.value
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color(c.color ?: 0xFFFFFFFF.toInt()))
+                    .border(if (chosen) 3.dp else 1.dp, if (chosen) Z.Foreground else Z.Border, CircleShape)
+                    .clickable { onPick(c.value) },
+            )
+        }
+    }
+}
+
 @Composable
 private fun PinballScreen(
     def: GameDef,
     st: PlayerState,
     holder: GridHolder,
     onHold: (Int, Boolean) -> Unit,
+    onColor: (String) -> Unit,
     landscape: Boolean,
     modifier: Modifier,
 ) {
@@ -770,6 +803,7 @@ private fun PinballScreen(
                                     Text("FLIPPER", color = Z.Foreground, fontSize = 22.sp, fontFamily = Z.Term, fontWeight = FontWeight.Bold)
                                     Text("Bal / jobb oldal = flipper", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
                                     Text("Indítás: tartsd lenyomva, engedd el", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
+                                    def.options.firstOrNull { it.key == "color" }?.let { ColorRow(it, st.opts["color"], onColor, Modifier.padding(top = 4.dp)) }
                                     Text("Koppints a kezdéshez", color = Z.Primary, fontSize = 13.sp, fontFamily = Z.Term)
                                 }
                             }

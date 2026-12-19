@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import hu.zenith.gamebox.game.Memory
+import hu.zenith.gamebox.game.lighter
 import hu.zenith.gamebox.game.MemoryShapes
 import kotlin.math.PI
 import kotlin.math.abs
@@ -93,17 +94,17 @@ fun MemoryBoard(game: Memory, holder: GridHolder, onCard: (Int, Int) -> Unit, mo
             val left = cx - w / 2f
             val top = cy - g.ch / 2f
             if (p < 0.5f) {
-                drawRoundRect(CARD_BACK, Offset(left, top), Size(w, g.ch), CornerRadius(radius * sx, radius))
+                drawRoundRect(Color(game.backColor), Offset(left, top), Size(w, g.ch), CornerRadius(radius * sx, radius))
                 val inset = min(g.cw, g.ch) * 0.1f
                 val iw = w - inset * 2f * sx
                 if (iw > 2f) {
                     drawRoundRect(
-                        CARD_BACK_LINE, Offset(cx - iw / 2f, top + inset), Size(iw, g.ch - inset * 2f),
+                        Color(lighter(game.backColor, 0.3f)), Offset(cx - iw / 2f, top + inset), Size(iw, g.ch - inset * 2f),
                         CornerRadius(radius * 0.6f * sx, radius * 0.6f), style = Stroke(strokeThin),
                     )
                 }
                 val dot = min(g.cw, g.ch) * 0.12f
-                drawOval(CARD_BACK_LINE, Offset(cx - dot * sx, cy - dot), Size(dot * 2f * sx, dot * 2f))
+                drawOval(Color(lighter(game.backColor, 0.3f)), Offset(cx - dot * sx, cy - dot), Size(dot * 2f * sx, dot * 2f))
             } else {
                 val done = game.cardDone(i)
                 val face = if (done) CARD_FACE_DONE else CARD_FACE

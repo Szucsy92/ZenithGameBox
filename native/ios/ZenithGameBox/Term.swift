@@ -15,6 +15,20 @@ func hex(_ s: String) -> Color {
                  opacity: 1)
 }
 
+/// Közös karakterszín-paletta: az első elem az adott játék alapszíne.
+let CHAR_COLORS: [String] = ["#ffd23f", "#ff5f5f", "#5fd7ff", "#6bd96b", "#af87ff", "#ff8fd1"]
+
+func charColorList(_ def: String) -> [String] { [def] + CHAR_COLORS.filter { $0.lowercased() != def.lowercased() } }
+
+func charColorOf(_ o: GameOpts, _ def: String) -> Color {
+    let v = o.opts["color"] ?? ""
+    return hex(v.isEmpty ? def : v)
+}
+
+func colorOpt(_ def: String) -> OptDef {
+    OptDef(key: "color", label: "Color", choices: charColorList(def).map { OptChoice(value: $0, label: "██", color: hex($0)) })
+}
+
 func rnd(_ n: Int) -> Int { Int.random(in: 0..<n) }
 
 /// Másodperc (monoton óra), az eredeti performance.now()/1000 megfelelője.
@@ -212,8 +226,8 @@ struct GameDef {
 }
 
 let GAMES: [GameDef] = [
-    GameDef(id: "bird", name: "ZENITH BIRD", make: { Bird($0) }, options: []),
-    GameDef(id: "dino", name: "ZENITH DINO", make: { Dino($0) }, options: []),
+    GameDef(id: "bird", name: "ZENITH BIRD", make: { Bird($0) }, options: [colorOpt("#ffd23f")]),
+    GameDef(id: "dino", name: "ZENITH DINO", make: { Dino($0) }, options: [colorOpt("#6bd96b")]),
     GameDef(id: "pong", name: "ZENITH PONG", make: { Pong($0) }, options: [
         OptDef(key: "ball", label: "Ball", choices: PONG_BALLS.map { OptChoice(value: $0, label: $0) }),
         OptDef(key: "pad", label: "Paddle", choices: PONG_PADS.map { OptChoice(value: $0, label: "▓▓▓", color: hex($0)) }),
@@ -221,15 +235,17 @@ let GAMES: [GameDef] = [
     GameDef(id: "space", name: "ZENITH SPACE", make: { Space($0) }, options: [
         OptDef(key: "bullet", label: "Bullet", choices: SPACE_BULLETS.map { OptChoice(value: $0.0, label: "|", color: hex($0.1)) }),
         OptDef(key: "ship", label: "Ship", choices: SPACE_SHIPS.map { OptChoice(value: $0, label: $0, color: hex("#af87ff")) }),
+        colorOpt("#af87ff"),
     ]),
     GameDef(id: "jump", name: "ZENITH JUMP", make: { Jump($0) }, options: [
         OptDef(key: "skin", label: "Block Skin", choices: JUMP_SKINS.enumerated().map { OptChoice(value: String($0.offset + 1), label: "██", color: hex($0.element)) }),
     ]),
-    GameDef(id: "snake", name: "ZENITH SNAKE", make: { Snake($0) }, options: []),
+    GameDef(id: "snake", name: "ZENITH SNAKE", make: { Snake($0) }, options: [colorOpt("#2fd65a")]),
     GameDef(id: "memory", name: "ZENITH MEMORY", make: { Memory($0) }, options: [
         OptDef(key: "size", label: "Size", choices: MEMORY_SIZES.map { OptChoice(value: $0, label: memorySizeLabel($0)) }),
+        colorOpt("#6a4bd6"),
     ]),
-    GameDef(id: "flipper", name: "ZENITH FLIPPER", make: { Pinball($0) }, options: []),
+    GameDef(id: "flipper", name: "ZENITH FLIPPER", make: { Pinball($0) }, options: [colorOpt("#d5dcf2")]),
 ]
 
 func inkOf(_ id: String) -> Color {

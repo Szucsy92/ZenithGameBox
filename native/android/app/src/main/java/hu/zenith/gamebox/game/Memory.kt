@@ -21,6 +21,7 @@ private fun parseSize(o: GameOpts): Pair<Int, Int> {
  */
 class Memory(o: GameOpts) : TermGame(parseSize(o).first, parseSize(o).second) {
     private val best = o.best
+    val backColor: Int = charColorOf(o, "#6a4bd6")
     val cols: Int = W
     val rows: Int = H
     private val count = cols * rows

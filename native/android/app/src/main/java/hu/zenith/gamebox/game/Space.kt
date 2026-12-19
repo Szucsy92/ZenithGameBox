@@ -29,6 +29,7 @@ class Space(o: GameOpts) : TermGame(56, 19) {
     private val best = o.best
     private val bulletC: Int = hex(SPACE_BULLETS.firstOrNull { it.first == o.opts["bullet"] }?.second ?: "#ffff00")
     private val bulletLabel: String = SPACE_BULLETS.firstOrNull { hex(it.second) == bulletC }?.first ?: "YELLOW"
+    private val tint: Int = charColorOf(o, "#af87ff")
     private val ship: String = o.opts["ship"]?.takeIf { it.isNotEmpty() } ?: SPACE_SHIPS[0]
 
     private var px = 24.0
@@ -139,8 +140,8 @@ class Space(o: GameOpts) : TermGame(56, 19) {
 
     private fun drawShip(g: Grid, flick: Double) {
         val v = max(0, SPACE_SHIPS.indexOf(ship))
-        val bodyC = intArrayOf(0xFFAF87FF.toInt(), 0xFFFF8A3C.toInt(), 0xFF3FD0C0.toInt(), 0xFF7FE3FF.toInt())[v]
-        val wingC = intArrayOf(0xFF7A55D6.toInt(), 0xFFD9601C.toInt(), 0xFF22988A.toInt(), 0xFF4DB0D6.toInt())[v]
+        val bodyC = tint
+        val wingC = darker(tint, 0.32f)
         val span = doubleArrayOf(3.5, 3.3, 2.7, 3.0)[v]
         val cx = px + 3.5
         val y0 = 17.25

@@ -4,6 +4,7 @@ import SwiftUI
 
 final class Bird: TermGame {
     private let best: Int
+    private let bodyC: Color
     private let YELLOW = hex("#ffff00"), RED = hex("#ff0000"), WHITE = hex("#ffffff"), ORANGE = hex("#ff5f00")
     private let LGREEN = hex("#55ff55"), CYAN = hex("#00ffff")
     private let BG1 = hex("#5f00af"), BG2 = hex("#00005f"), BG3 = hex("#5f0000")
@@ -17,7 +18,7 @@ final class Bird: TermGame {
     private var flap = false
     private var dist = 0.0
 
-    init(_ o: GameOpts) { best = o.best; super.init(58, 19) }
+    init(_ o: GameOpts) { best = o.best; bodyC = charColorOf(o, "#ffd23f"); super.init(58, 19) }
 
     override func start() { started = true; vel = flapV }
     override func tap(_ col: Int, _ side: Int) { flap = true }
@@ -39,12 +40,19 @@ final class Bird: TermGame {
     private func bird(_ g: Grid, _ y: Double, _ up: Bool) {
         let cx = Double(birdX - 1) + 1.5
         let cy = y + 0.5
-        g.tri(cx - 1.3, cy - 0.1, cx - 2.1, cy - 0.45, cx - 1.3, cy + 0.3, hex("#e0901a"))
-        g.ell(cx, cy, 1.45, 0.52, hex("#ffd23f"), 6)
-        g.ell(cx - 0.35, cy + (up ? -0.2 : 0.14), 0.7, 0.2, hex("#f2a516"))
+        let ink = hex("#2b1a08")
+        // sötét körvonal (teljesen fedő, nem átlátszó)
+        g.tri(cx - 1.25, cy - 0.2, cx - 2.3, cy - 0.6, cx - 1.25, cy + 0.42, ink)
+        g.ell(cx, cy, 1.62, 0.66, ink, 0)
+        g.tri(cx + 1.2, cy - 0.26, cx + 2.3, cy + 0.08, cx + 1.2, cy + 0.42, ink)
+        // kitöltés
+        g.tri(cx - 1.3, cy - 0.1, cx - 2.1, cy - 0.45, cx - 1.3, cy + 0.3, tdark(bodyC, 0.4))
+        g.ell(cx, cy, 1.5, 0.55, bodyC, 0)
+        g.ell(cx - 0.1, cy + 0.22, 0.95, 0.2, tlight(bodyC, 0.45), 0)
+        g.ell(cx - 0.35, cy + (up ? -0.2 : 0.14), 0.7, 0.22, tdark(bodyC, 0.22), 0)
         g.tri(cx + 1.25, cy - 0.12, cx + 2.15, cy + 0.08, cx + 1.25, cy + 0.28, hex("#ff7a1a"))
-        g.disc(cx + 0.55, cy - 0.18, 0.3, Color.white)
-        g.disc(cx + 0.65, cy - 0.18, 0.14, hex("#111111"))
+        g.disc(cx + 0.55, cy - 0.18, 0.32, Color.white)
+        g.disc(cx + 0.65, cy - 0.18, 0.15, hex("#111111"))
     }
 
     override func draw(_ g: Grid) {
@@ -98,7 +106,8 @@ final class Dino: TermGame {
     private var jump = false
     private var dist = 0.0
 
-    init(_ o: GameOpts) { best = o.best; super.init(58, 19) }
+    private let skin: Color
+    init(_ o: GameOpts) { best = o.best; skin = charColorOf(o, "#6bd96b"); super.init(58, 19) }
 
     override func start() { started = true; vel = jumpV }
     override func tap(_ col: Int, _ side: Int) { jump = true }
@@ -126,7 +135,7 @@ final class Dino: TermGame {
     private func dinoSprite(_ g: Grid) {
         let x0 = Double(dinoX - 1)
         let y0 = dinoY - 1
-        let body = hex("#6bbf59"), dark = hex("#3f8f36")
+        let body = skin, dark = tdark(skin, 0.35)
         let air = dinoY < Double(ground)
         let phase = Int(nowSec() * 1000 / 90) % 2 == 0
         let h1 = (air || phase) ? 0.55 : 0.3
@@ -135,7 +144,7 @@ final class Dino: TermGame {
         g.rect(x0 + 2.45, y0 + 2.0 - h2, 0.62, h2, dark, 3, 0, 4)
         g.tri(x0 + 0.0, y0 + 0.95, x0 + 1.3, y0 + 0.55, x0 + 1.3, y0 + 1.35, dark)
         g.rect(x0 + 0.9, y0 + 0.5, 2.6, 1.1, body, 10, 0, 0)
-        g.rect(x0 + 1.2, y0 + 1.18, 2.0, 0.28, hex("#b5e39a"), 4, 0, 4)
+        g.rect(x0 + 1.2, y0 + 1.18, 2.0, 0.28, tlight(skin, 0.5), 4, 0, 4)
         g.rect(x0 + 2.9, y0 + 0.0, 2.05, 0.9, body, 9, 0, 0)
         for i in 0...2 {
             let o = Double(i) * 0.7
@@ -352,6 +361,7 @@ final class Space: TermGame {
     private let bulletC: Color
     private let bulletLabel: String
     private let ship: String
+    private let tint: Color
 
     private var px = 24.0, target = 24.0
     private var bullets = [Bullet](repeating: Bullet(), count: 6)
@@ -378,6 +388,7 @@ final class Space: TermGame {
         bulletLabel = found?.0 ?? "YELLOW"
         let s = o.opts["ship"] ?? ""
         ship = s.isEmpty ? SPACE_SHIPS[0] : s
+        tint = charColorOf(o, "#af87ff")
         super.init(56, 19)
         resetEnemies()
     }
@@ -458,8 +469,8 @@ final class Space: TermGame {
 
     private func drawShip(_ g: Grid, _ flick: Double) {
         let v = max(0, SPACE_SHIPS.firstIndex(of: ship) ?? 0)
-        let bodyC = [hex("#af87ff"), hex("#ff8a3c"), hex("#3fd0c0"), hex("#7fe3ff")][v]
-        let wingC = [hex("#7a55d6"), hex("#d9601c"), hex("#22988a"), hex("#4db0d6")][v]
+        let bodyC = tint
+        let wingC = tdark(tint, 0.32)
         let span = [3.5, 3.3, 2.7, 3.0][v]
         let cx = px + 3.5
         let y0 = 17.25
@@ -681,7 +692,8 @@ final class Snake: TermGame {
     private var nextDx = 1, nextDy = 0
     private var food = Pt(x: 20, y: 10)
 
-    init(_ o: GameOpts) { best = o.best; vibrate = o.vibrate; super.init(58, 19) }
+    private let skin: Color
+    init(_ o: GameOpts) { best = o.best; vibrate = o.vibrate; skin = charColorOf(o, "#2fd65a"); super.init(58, 19) }
 
     private func place() {
         repeat {
@@ -724,7 +736,7 @@ final class Snake: TermGame {
         for i in stride(from: body.count - 1, through: 0, by: -1) {
             let p = body[i]
             let x = Double((p.x - 1) * 2)
-            let c = i == 0 ? hex("#8cff9e") : (i % 2 == 0 ? hex("#2fd65a") : hex("#27c04f"))
+            let c = i == 0 ? tlight(skin, 0.45) : (i % 2 == 0 ? skin : tdark(skin, 0.14))
             if i + 1 < body.count {
                 let q = body[i + 1]
                 let bx = Double(min(p.x, q.x))
@@ -764,6 +776,7 @@ func memorySizeLabel(_ v: String) -> String { v.replacingOccurrences(of: "x", wi
 /// Memória (párkereső). A lapokat a felület saját vásznon rajzolja (customBoard); W = oszlopok, H = sorok száma.
 final class Memory: TermGame {
     private let best: Int
+    let backColor: Color
     let cols: Int
     let rows: Int
     private let count: Int
@@ -786,6 +799,7 @@ final class Memory: TermGame {
         let c = p[0], r = p[1]
         let n = c * r
         best = o.best
+        backColor = charColorOf(o, "#6a4bd6")
         cols = c
         rows = r
         count = n

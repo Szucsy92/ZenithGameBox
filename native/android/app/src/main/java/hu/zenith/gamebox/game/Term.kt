@@ -12,6 +12,25 @@ const val CH = 24
 fun hex(s: String): Int = Color.parseColor(s)
 
 /** Szín átlátszósággal (a: 0..1). */
+/** Közös karakterszín-paletta: az első elem az adott játék alapszíne. */
+val CHAR_COLORS: List<String> = listOf("#ffd23f", "#ff5f5f", "#5fd7ff", "#6bd96b", "#af87ff", "#ff8fd1")
+
+fun charColorList(default: String): List<String> = listOf(default) + CHAR_COLORS.filter { !it.equals(default, true) }
+
+fun shade(c: Int, toward: Int, f: Float): Int {
+    val k = f.coerceIn(0f, 1f)
+    val r = ((c shr 16 and 255) + ((toward shr 16 and 255) - (c shr 16 and 255)) * k).toInt()
+    val g = ((c shr 8 and 255) + ((toward shr 8 and 255) - (c shr 8 and 255)) * k).toInt()
+    val b = ((c and 255) + ((toward and 255) - (c and 255)) * k).toInt()
+    return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+}
+fun darker(c: Int, f: Float) = shade(c, 0xFF000000.toInt(), f)
+fun lighter(c: Int, f: Float) = shade(c, 0xFFFFFFFF.toInt(), f)
+
+fun charColorOf(o: GameOpts, default: String): Int = hex(o.opts["color"]?.takeIf { it.isNotEmpty() } ?: default)
+
+fun colorOpt(default: String): OptDef = OptDef("color", "Color", charColorList(default).map { OptChoice(it, "██", hex(it)) })
+
 fun alphaOf(c: Int, a: Float): Int = ((255 * a.coerceIn(0f, 1f)).toInt() shl 24) or (c and 0x00ffffff)
 
 val WHITE_I: Int = hex("#ffffff")

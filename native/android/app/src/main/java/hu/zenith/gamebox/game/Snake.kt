@@ -16,6 +16,7 @@ private class Pt(val x: Int, val y: Int)
 
 class Snake(o: GameOpts) : TermGame(29 * 2, 19) {
     private val best = o.best
+    private val skin: Int = charColorOf(o, "#2fd65a")
     private val vibrate = o.vibrate
     private val gw = 29
     private val gh = 19
@@ -69,7 +70,7 @@ class Snake(o: GameOpts) : TermGame(29 * 2, 19) {
         for (i in body.indices.reversed()) {
             val p = body[i]
             val x = (p.x - 1) * 2.0
-            val c = if (i == 0) 0xFF8CFF9E.toInt() else if (i % 2 == 0) 0xFF2FD65A.toInt() else 0xFF27C04F.toInt()
+            val c = if (i == 0) lighter(skin, 0.45f) else if (i % 2 == 0) skin else darker(skin, 0.14f)
             if (i + 1 < body.size) {
                 val q = body[i + 1]
                 val bx = minOf(p.x, q.x).toDouble()
