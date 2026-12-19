@@ -17,3 +17,4 @@ Nyisd meg az `ios/ZenithGameBox.xcodeproj` projektet Xcode 16+-ban; iOS 17+.
 
 ## Build és release
 A `.github/workflows/native-build.yml` építi az Android Release APK-t és az iOS IPA-t. A kiadás az Android-build sikerén múlik; az iOS IPA akkor kerül mellé, ha az is elkészült.
+- Képernyő: minden játék szinte teljes képernyős (a karakterrács legfeljebb 1,6-szoros nyújtással tölti ki a területet, így a karakterek nagyobbak); fekvő mód: a két gomb a képernyő két oldalán, középen a játék/menü (Android: `ConsoleControlsSide`, iOS: ugyanígy). Fekvő módban a flipper kamerája követi a labdát.

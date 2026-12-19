@@ -107,6 +107,49 @@ fun ConsoleControls(
     }
 }
 
+/** Fekvő mód: a két kerek gomb a képernyő két oldalán, alattuk a MENÜ és a GAME OVER felirat. */
+@Composable
+fun ConsoleControlsSide(
+    onMenu: (() -> Unit)? = null,
+    over: Boolean = false,
+    repeat: Boolean = false,
+    onTap: ((Int) -> Unit)? = null,
+    onRelease: ((Int) -> Unit)? = null,
+    onDrag: ((Float) -> Unit)? = null,
+    onStick: ((Int, Int) -> Unit)? = null,
+    onPress: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TouchControl(-1, repeat, onTap, onRelease, onDrag, onStick, onPress)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = onMenu != null, onClick = { onMenu?.invoke() })
+                    .alpha(if (onMenu != null) 1f else 0.5f)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("MENÜ", color = Z.MutedFg, fontSize = 11.sp, fontFamily = Z.Term, fontWeight = FontWeight.Medium)
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TouchControl(1, repeat, onTap, onRelease, onDrag, onStick, onPress)
+            Box(Modifier.heightIn(min = 34.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (over) "GAME OVER" else "",
+                    color = Z.Foreground, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = Z.Term,
+                    maxLines = 1, softWrap = false,
+                )
+            }
+        }
+    }
+}
+
 // A gomb körül 9 mp-es ciklusban váltakozó fény: lila → narancs (halvány) → zöld → sárga (halvány) → lila.
 private val GLOW_KEYS: List<Pair<Color, Float>> = listOf(
     Z.Primary to 1f, Z.Pong to 0.33f, Z.Jump to 1f, Z.Bird to 0.33f, Z.Primary to 1f,

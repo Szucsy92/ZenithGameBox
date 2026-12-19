@@ -26,11 +26,12 @@ fun GridCanvas(holder: GridHolder, modifier: Modifier) {
     Canvas(modifier) {
         holder.frame.longValue // olvasás: ettől rajzolódik újra
         val g = holder.grid ?: return@Canvas
-        val s = size.width / (g.cols * CW)
+        val sx = size.width / (g.cols * CW)
+        val sy = size.height / (g.rows * CH)
         drawIntoCanvas { cv ->
             val nc = cv.nativeCanvas
             nc.save()
-            nc.scale(s, s)
+            nc.scale(sx, sy)
             GridRenderer.render(nc, g)
             nc.restore()
         }

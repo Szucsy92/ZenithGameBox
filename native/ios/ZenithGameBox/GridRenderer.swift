@@ -3,8 +3,9 @@ import SwiftUI
 /// Az eredeti canvas-rajzoló (renderGrid) SwiftUI Canvas megfelelője.
 func renderGrid(_ ctxIn: GraphicsContext, _ size: CGSize, _ g: Grid) {
     var ctx = ctxIn
-    let s = size.width / (Double(g.cols) * CW)
-    ctx.scaleBy(x: s, y: s)
+    let sx = size.width / (Double(g.cols) * CW)
+    let sy = size.height / (Double(g.rows) * CH)
+    ctx.scaleBy(x: sx, y: sy)
     for y in 0..<g.rows {
         for x in 0..<g.cols {
             let cell = g.cells[y][x]

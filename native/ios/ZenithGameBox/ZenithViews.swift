@@ -188,6 +188,48 @@ struct ConsoleControls: View {
     }
 }
 
+/// Fekvő mód: a két kerek gomb a képernyő két oldalán, alattuk a MENÜ és a GAME OVER felirat.
+struct ConsoleControlsSide: View {
+    var onMenu: (() -> Void)? = nil
+    var over: Bool = false
+    var repeatOn: Bool = false
+    var onTap: ((Int) -> Void)? = nil
+    var onRelease: ((Int) -> Void)? = nil
+    var onDrag: ((Double) -> Void)? = nil
+    var onStick: ((Int, Int) -> Void)? = nil
+    var onPress: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 10) {
+                TouchControl(side: -1, repeatOn: repeatOn, onTap: onTap, onRelease: onRelease, onDrag: onDrag, onStick: onStick, onPress: onPress)
+                Button(action: { onMenu?() }) {
+                    Text("MENÜ")
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundColor(Z.mutedFg)
+                        .padding(.horizontal, 8).padding(.vertical, 8)
+                }
+                .disabled(onMenu == nil)
+                .opacity(onMenu == nil ? 0.5 : 1)
+            }
+            Spacer(minLength: 0)
+            VStack(spacing: 10) {
+                TouchControl(side: 1, repeatOn: repeatOn, onTap: onTap, onRelease: onRelease, onDrag: onDrag, onStick: onStick, onPress: onPress)
+                Text(over ? "GAME OVER" : " ")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(Z.fg)
+                    .lineLimit(1)
+                    .frame(minHeight: 34)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Fekvő módban a képernyő két oldalán a gombok számára fenntartott szélesség.
+let SIDE_W: Double = 104
+
 // MARK: - Menü
 
 private struct FramesKey: PreferenceKey {
@@ -202,6 +244,7 @@ final class MenuTouch { var moved = false }
 struct GameMenu: View {
     @Binding var cursor: Int
     let best: [Int]
+    var compact: Bool = false
     let onPick: (Int) -> Void
     @State private var frames: [Int: CGRect] = [:]
     @State private var touch = MenuTouch()
@@ -218,20 +261,20 @@ struct GameMenu: View {
                 .resizable()
                 .scaledToFill()
                 .opacity(0.75)
-            VStack(spacing: 6) {
+            VStack(spacing: compact ? 4 : 6) {
                 ForEach(GAMES.indices, id: \.self) { i in
                     let sel = i == cursor
                     HStack {
                         Text("\(i + 1)) " + GAMES[i].name.replacingOccurrences(of: "ZENITH ", with: ""))
-                            .font(.system(size: sel ? 15 : 13, weight: .medium, design: .monospaced))
+                            .font(.system(size: compact ? (sel ? 14 : 12) : (sel ? 15 : 13), weight: .medium, design: .monospaced))
                             .foregroundColor(inkOf(GAMES[i].id))
                         Spacer(minLength: 4)
                         Text("BEST \(best.indices.contains(i) ? best[i] : 0)")
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundColor(Z.mutedFg)
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .frame(minHeight: sel ? 44 : 34)
+                    .padding(.horizontal, 12).padding(.vertical, compact ? 4 : 8)
+                    .frame(minHeight: compact ? (sel ? 34 : 28) : (sel ? 44 : 34))
                     .background(Z.bg.opacity(0.88))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(sel ? Z.dino : Z.border, lineWidth: 2))
@@ -244,10 +287,10 @@ struct GameMenu: View {
                     })
                 }
             }
-            .padding(.horizontal, 30).padding(.vertical, 18)
+            .padding(.horizontal, compact ? 60 : 30).padding(.vertical, compact ? 8 : 18)
         }
-        .frame(maxWidth: .infinity)
-        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .frame(maxWidth: .infinity, maxHeight: compact ? CGFloat.infinity : nil)
+        .aspectRatio(compact ? nil : CGFloat(3.0 / 4.0), contentMode: .fit)
         .clipped()
         .coordinateSpace(name: "menu")
         .onPreferenceChange(FramesKey.self) { frames = $0 }
@@ -435,14 +478,16 @@ final class GameRunner {
 struct PlayerView: View {
     let def: GameDef
     let screenW: Double
+    let landscape: Bool
     let onExit: () -> Void
     @State private var runner: GameRunner
     @State private var phase: Phase = .setup
     @State private var opts: [String: String] = [:]
 
-    init(def: GameDef, screenW: Double, onExit: @escaping () -> Void) {
+    init(def: GameDef, screenW: Double, landscape: Bool, onExit: @escaping () -> Void) {
         self.def = def
         self.screenW = screenW
+        self.landscape = landscape
         self.onExit = onExit
         let r = GameRunner(def: def)
         _runner = State(initialValue: r)
@@ -456,11 +501,40 @@ struct PlayerView: View {
     }
 
     var body: some View {
-        if def.id == "memory" { memoryBody } else if def.id == "flipper" { flipperBody } else { standardBody }
+        let screen = AnyView(def.id == "memory" ? AnyView(memoryScreen) : (def.id == "flipper" ? AnyView(flipperScreen) : AnyView(standardScreen)))
+        Group {
+            if landscape {
+                ZStack {
+                    screen.padding(.horizontal, SIDE_W)
+                    ConsoleControlsSide(
+                        onMenu: onExit,
+                        over: phase == .over,
+                        onTap: { runner.controlTap($0) },
+                        onRelease: { runner.controlRelease($0) },
+                        onDrag: { runner.controlDrag($0) },
+                        onStick: { runner.stick($0, $1) },
+                        onPress: { runner.press() }
+                    )
+                }
+            } else {
+                VStack(spacing: 0) {
+                    screen
+                    ConsoleControls(
+                        onMenu: onExit,
+                        over: phase == .over,
+                        onTap: { runner.controlTap($0) },
+                        onRelease: { runner.controlRelease($0) },
+                        onDrag: { runner.controlDrag($0) },
+                        onStick: { runner.stick($0, $1) },
+                        onPress: { runner.press() }
+                    )
+                }
+            }
+        }
+        .onAppear { runner.onPhase = { phase = $0 } }
     }
 
-    private var memoryBody: some View {
-        VStack(spacing: 0) {
+    private var memoryScreen: some View {
             TimelineView(.animation) { tl in
                 let now = tl.date.timeIntervalSinceReferenceDate
                 let _ = runner.advance(now)
@@ -517,20 +591,9 @@ struct PlayerView: View {
             .background(Z.bg)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.border, lineWidth: 2))
-            ConsoleControls(
-                onMenu: onExit,
-                over: phase == .over,
-                onTap: { runner.controlTap($0) },
-                onDrag: { runner.controlDrag($0) },
-                onStick: { runner.stick($0, $1) },
-                onPress: { runner.press() }
-            )
-        }
-        .onAppear { runner.onPhase = { phase = $0 } }
     }
 
-    private var flipperBody: some View {
-        VStack(spacing: 0) {
+    private var flipperScreen: some View {
             TimelineView(.animation) { tl in
                 let now = tl.date.timeIntervalSinceReferenceDate
                 let _ = runner.advance(now)
@@ -589,103 +652,108 @@ struct PlayerView: View {
             .background(Z.bg)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.border, lineWidth: 2))
-            ConsoleControls(
-                onMenu: onExit,
-                over: phase == .over,
-                onTap: { runner.controlTap($0) },
-                onRelease: { runner.controlRelease($0) },
-                onDrag: { runner.controlDrag($0) },
-                onStick: { runner.stick($0, $1) },
-                onPress: { runner.press() }
-            )
-        }
-        .onAppear { runner.onPhase = { phase = $0 } }
     }
 
-    private var standardBody: some View {
-        VStack(spacing: 0) {
-            TimelineView(.animation) { tl in
-                let _ = runner.advance(tl.date.timeIntervalSinceReferenceDate)
-                VStack(alignment: .leading, spacing: 0) {
+    private var optionsPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(def.options.indices, id: \.self) { oi in
+                let d = def.options[oi]
+                HStack(alignment: .top, spacing: 8) {
+                    Text("\(d.label):")
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(Z.mutedFg)
+                        .frame(width: 64, alignment: .leading)
+                        .padding(.top, 8)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 8)], alignment: .leading, spacing: 8) {
+                        ForEach(d.choices.indices, id: \.self) { ci in
+                            let c = d.choices[ci]
+                            Button(action: {
+                                runner.setOpt(d.key, c.value)
+                                opts[d.key] = c.value
+                            }) {
+                                Text(c.label)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundColor(c.color ?? Z.fg)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .frame(minHeight: 32)
+                                    .background(Z.bg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(opts[d.key] == c.value ? Z.primary : Z.border, lineWidth: 2))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Z.bg.opacity(0.93))
+    }
+
+    /// A klasszikus (karakterrácsos) játékok képernyője: a rács a rendelkezésre álló terület minél nagyobb részét kitölti.
+    private var standardScreen: some View {
+        TimelineView(.animation) { tl in
+            let _ = runner.advance(tl.date.timeIntervalSinceReferenceDate)
+            VStack(alignment: .leading, spacing: 0) {
+                if landscape {
+                    HStack(spacing: 12) {
+                        Text(def.name)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(inkOf(def.id))
+                        hudText(runner.hud)
+                            .font(.system(size: 11, design: .monospaced))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 6).padding(.bottom, 4)
+                } else {
                     Text(def.name)
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundColor(inkOf(def.id))
-                        .padding(12)
-                    GeometryReader { geo in
+                        .padding(.horizontal, 6).padding(.top, 2)
+                    hudText(runner.hud)
+                        .font(.system(size: 11, design: .monospaced))
+                        .padding(.horizontal, 6).padding(.top, 2).padding(.bottom, 6)
+                }
+                GeometryReader { area in
+                    // A rács legfeljebb 1,6-szoros nyújtással tölti ki a területet (nagyobb karakterek).
+                    let cap = 1.6
+                    let h0 = min(area.size.height, area.size.width / runner.aspect * cap)
+                    let w0 = min(area.size.width, h0 * runner.aspect * cap)
+                    ZStack(alignment: .bottom) {
                         Canvas { ctx, size in
                             renderGrid(ctx, size, runner.grid)
                         }
+                        .frame(width: w0, height: h0)
                         .contentShape(Rectangle())
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { v in
-                                    runner.canvasW = geo.size.width
+                                    runner.canvasW = w0
                                     if !runner.gestureOpen {
                                         runner.gestureOpen = true
-                                        runner.canvasDown(v.startLocation.x, v.startLocation.y, geo.size.width, geo.size.height)
+                                        runner.canvasDown(v.startLocation.x, v.startLocation.y, w0, h0)
                                     } else {
-                                        runner.canvasMove(v.location.x, geo.size.width)
+                                        runner.canvasMove(v.location.x, w0)
                                     }
                                 }
                                 .onEnded { _ in runner.gestureOpen = false; runner.canvasUp() }
                         )
-                    }
-                    .aspectRatio(runner.aspect, contentMode: .fit)
-                    hudText(runner.hud)
-                        .font(.system(size: 10, design: .monospaced))
-                        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-                        .padding(.horizontal, 8).padding(.vertical, 8)
-                        .background(Z.bg)
-                    if phase == .setup && !def.options.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(def.options.indices, id: \.self) { oi in
-                                let d = def.options[oi]
-                                HStack(alignment: .top, spacing: 8) {
-                                    Text("\(d.label):")
-                                        .font(.system(size: 12, design: .monospaced))
-                                        .foregroundColor(Z.mutedFg)
-                                        .frame(width: 64, alignment: .leading)
-                                        .padding(.top, 8)
-                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 8)], alignment: .leading, spacing: 8) {
-                                        ForEach(d.choices.indices, id: \.self) { ci in
-                                            let c = d.choices[ci]
-                                            Button(action: {
-                                                runner.setOpt(d.key, c.value)
-                                                opts[d.key] = c.value
-                                            }) {
-                                                Text(c.label)
-                                                    .font(.system(size: 12, design: .monospaced))
-                                                    .foregroundColor(c.color ?? Z.fg)
-                                                    .lineLimit(1)
-                                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                                    .frame(minHeight: 32)
-                                                    .background(Z.bg)
-                                                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(opts[d.key] == c.value ? Z.primary : Z.border, lineWidth: 2))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        if phase == .setup && !def.options.isEmpty {
+                            optionsPanel
                         }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
                     }
+                    .frame(width: area.size.width, height: area.size.height, alignment: .center)
                 }
-                .frame(maxWidth: .infinity, minHeight: screenW * 4 / 3, alignment: .topLeading)
             }
-            .background(Z.bg)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.border, lineWidth: 2))
-            ConsoleControls(
-                onMenu: onExit,
-                over: phase == .over,
-                onTap: { runner.controlTap($0) },
-                onDrag: { runner.controlDrag($0) },
-                onStick: { runner.stick($0, $1) },
-                onPress: { runner.press() }
-            )
+            .padding(.horizontal, 4).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .onAppear { runner.onPhase = { phase = $0 } }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Z.bg)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.border, lineWidth: 2))
     }
 }
 
@@ -873,9 +941,14 @@ struct PinballBoard: View {
     var body: some View {
         Canvas { ctx, size in
             let _ = time
-            let sc = min(size.width / PIN_W, size.height / PIN_H)
+            let fit = min(size.width / PIN_W, size.height / PIN_H)
+            // Fekvő (széles) területen közelebbi nézet: a kamera függőlegesen követi a labdát.
+            let wide = size.width > size.height
+            let sc = wide ? min(size.width / PIN_W, fit * 2) : fit
             let ox = (size.width - PIN_W * sc) / 2
-            let oy = (size.height - PIN_H * sc) / 2
+            let oy: Double = wide
+                ? max(size.height - PIN_H * sc, min(0, size.height / 2 - game.by * sc))
+                : (size.height - PIN_H * sc) / 2
             var c = ctx
             c.translateBy(x: ox, y: oy)
             c.scaleBy(x: sc, y: sc)
@@ -1019,9 +1092,10 @@ struct ZenithRootView: View {
         ZStack {
             Z.bg.ignoresSafeArea()
             GeometryReader { geo in
-                let small = geo.size.width <= 380
-                // A memóriajátéknál szinte teljes képernyős a konzol: kisebb margó, nincs cím és jelmondat.
-                let full = selected.map { GAMES.indices.contains($0) && (GAMES[$0].id == "memory" || GAMES[$0].id == "flipper") } ?? false
+                let landscape = geo.size.width > geo.size.height
+                let small = !landscape && geo.size.width <= 380
+                // Játék közben és fekvő módban szinte teljes képernyős a konzol: kisebb margó, nincs cím és jelmondat.
+                let full = landscape || (selected.map { GAMES.indices.contains($0) } ?? false)
                 let gap = small ? 10.0 : 12.0
                 let padX = full ? 6.0 : (small ? 8.0 : 16.0)
                 let padY = full ? 6.0 : (small ? 12.0 : 24.0)
@@ -1045,8 +1119,21 @@ struct ZenithRootView: View {
                     }
                     VStack(spacing: 0) {
                         if let sel = selected, GAMES.indices.contains(sel) {
-                            PlayerView(def: GAMES[sel], screenW: screenW, onExit: { selected = nil; loadBest() })
+                            PlayerView(def: GAMES[sel], screenW: screenW, landscape: landscape, onExit: { selected = nil; loadBest() })
                                 .id(GAMES[sel].id)
+                        } else if landscape {
+                            ZStack {
+                                GameMenu(cursor: $cursor, best: best, compact: true, onPick: { selected = $0 })
+                                    .background(Z.bg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.border, lineWidth: 2))
+                                    .padding(.horizontal, SIDE_W)
+                                ConsoleControlsSide(
+                                    repeatOn: true,
+                                    onStick: { _, dy in if dy != 0 { cursor = (cursor + dy + GAMES.count) % GAMES.count } },
+                                    onPress: { selected = cursor }
+                                )
+                            }
                         } else {
                             GameMenu(cursor: $cursor, best: best, onPick: { selected = $0 })
                                 .background(Z.bg)

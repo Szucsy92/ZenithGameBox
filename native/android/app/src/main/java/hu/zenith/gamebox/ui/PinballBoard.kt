@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -59,7 +60,7 @@ fun PinballBoard(game: Pinball, holder: GridHolder, onHold: (Int, Boolean) -> Un
         }
     }
     Canvas(
-        modifier = modifier.pointerInput(game) {
+        modifier = modifier.clipToBounds().pointerInput(game) {
             awaitEachGesture {
                 val sides = HashMap<Long, Int>()
                 val half = size.width / 2f
@@ -90,9 +91,15 @@ fun PinballBoard(game: Pinball, holder: GridHolder, onHold: (Int, Boolean) -> Un
         },
     ) {
         holder.frame.longValue // olvasás: ettől rajzolódik újra
-        val sc = min(size.width / PIN_W.toFloat(), size.height / PIN_H.toFloat())
+        val fit = min(size.width / PIN_W.toFloat(), size.height / PIN_H.toFloat())
+        // Fekvő (széles) területen közelebbi nézet: a kamera függőlegesen követi a labdát.
+        val wide = size.width > size.height
+        val sc = if (wide) min(size.width / PIN_W.toFloat(), fit * 2f) else fit
         val ox = (size.width - PIN_W.toFloat() * sc) / 2f
-        val oy = (size.height - PIN_H.toFloat() * sc) / 2f
+        val oy = if (wide) {
+            val want = size.height / 2f - game.by.toFloat() * sc
+            max(size.height - PIN_H.toFloat() * sc, min(0f, want))
+        } else (size.height - PIN_H.toFloat() * sc) / 2f
         withTransform({
             translate(ox, oy)
             scale(sc, sc, Offset.Zero)
