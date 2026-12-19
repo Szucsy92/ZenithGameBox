@@ -119,6 +119,9 @@ abstract class TermGame(val W: Int, val H: Int) {
     /** Joystick-nyomás (kitérés nélkül felengedett koppintás). */
     open fun press() {}
 
+    /** Folyamatos gombnyomás (side: -1 bal / 1 jobb; down: lenyomva / felengedve) — pl. a flippereknél. */
+    open fun hold(side: Int, down: Boolean) {}
+
     /** Ha igaz, a vászon koppintása közvetlenül cellára (oszlop, sor) érkezik. */
     open val usesTapAt: Boolean = false
 

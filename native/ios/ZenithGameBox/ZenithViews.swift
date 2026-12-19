@@ -44,6 +44,7 @@ struct TouchControl: View {
     let side: Int
     let repeatOn: Bool
     var onTap: ((Int) -> Void)?
+    var onRelease: ((Int) -> Void)?
     var onDrag: ((Double) -> Void)?
     var onStick: ((Int, Int) -> Void)?
     var onPress: (() -> Void)?
@@ -117,6 +118,7 @@ struct TouchControl: View {
         stopRepeat()
         active = false
         knob = .zero
+        onRelease?(side)
         if ts.maxD < step { onPress?() }
     }
 
@@ -156,13 +158,14 @@ struct ConsoleControls: View {
     var over: Bool = false
     var repeatOn: Bool = false
     var onTap: ((Int) -> Void)? = nil
+    var onRelease: ((Int) -> Void)? = nil
     var onDrag: ((Double) -> Void)? = nil
     var onStick: ((Int, Int) -> Void)? = nil
     var onPress: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 8) {
-            TouchControl(side: -1, repeatOn: repeatOn, onTap: onTap, onDrag: onDrag, onStick: onStick, onPress: onPress)
+            TouchControl(side: -1, repeatOn: repeatOn, onTap: onTap, onRelease: onRelease, onDrag: onDrag, onStick: onStick, onPress: onPress)
             VStack(spacing: 3) {
                 Text(over ? "GAME OVER" : " ")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -179,7 +182,7 @@ struct ConsoleControls: View {
                 .opacity(onMenu == nil ? 0.5 : 1)
             }
             .frame(maxWidth: .infinity)
-            TouchControl(side: 1, repeatOn: repeatOn, onTap: onTap, onDrag: onDrag, onStick: onStick, onPress: onPress)
+            TouchControl(side: 1, repeatOn: repeatOn, onTap: onTap, onRelease: onRelease, onDrag: onDrag, onStick: onStick, onPress: onPress)
         }
         .padding(.top, 20).padding(.horizontal, 4).padding(.bottom, 4)
     }
@@ -215,7 +218,7 @@ struct GameMenu: View {
                 .resizable()
                 .scaledToFill()
                 .opacity(0.75)
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 ForEach(GAMES.indices, id: \.self) { i in
                     let sel = i == cursor
                     HStack {
@@ -228,7 +231,7 @@ struct GameMenu: View {
                             .foregroundColor(Z.mutedFg)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8)
-                    .frame(minHeight: sel ? 46 : 38)
+                    .frame(minHeight: sel ? 44 : 34)
                     .background(Z.bg.opacity(0.88))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(sel ? Z.dino : Z.border, lineWidth: 2))
@@ -393,9 +396,26 @@ final class GameRunner {
     // Érintőgombok
     func controlTap(_ side: Int) {
         guard let gm = game else { return }
-        if phase == .over || gm.over { restart(); return }
-        if phase == .setup { phase = .play; gm.start(); notify() }
+        if phase == .over || (gm.over && def.id != "flipper") { restart(); return }
+        if phase == .setup {
+            phase = .play; gm.start(); notify()
+            if def.id == "flipper" { return }
+        }
         gm.tap(Int((Double(gm.W) * (side < 0 ? 0.25 : 0.75)).rounded(.down)), side)
+        gm.hold(side, true)
+    }
+
+    func controlRelease(_ side: Int) {
+        game?.hold(side, false)
+    }
+
+    // Flipper: a tábla bal / jobb fele tartható gomb
+    func flipHold(_ side: Int, _ down: Bool) {
+        guard let gm = game else { return }
+        if !down { gm.hold(side, false); return }
+        if phase == .over { restart(); return }
+        if phase == .setup { phase = .play; gm.start(); notify(); return }
+        gm.hold(side, true)
     }
 
     func controlDrag(_ dx: Double) {
@@ -436,7 +456,7 @@ struct PlayerView: View {
     }
 
     var body: some View {
-        if def.id == "memory" { memoryBody } else { standardBody }
+        if def.id == "memory" { memoryBody } else if def.id == "flipper" { flipperBody } else { standardBody }
     }
 
     private var memoryBody: some View {
@@ -501,6 +521,79 @@ struct PlayerView: View {
                 onMenu: onExit,
                 over: phase == .over,
                 onTap: { runner.controlTap($0) },
+                onDrag: { runner.controlDrag($0) },
+                onStick: { runner.stick($0, $1) },
+                onPress: { runner.press() }
+            )
+        }
+        .onAppear { runner.onPhase = { phase = $0 } }
+    }
+
+    private var flipperBody: some View {
+        VStack(spacing: 0) {
+            TimelineView(.animation) { tl in
+                let now = tl.date.timeIntervalSinceReferenceDate
+                let _ = runner.advance(now)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(def.name)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(inkOf(def.id))
+                    hudText(runner.hud)
+                        .font(.system(size: 10, design: .monospaced))
+                        .padding(.top, 4).padding(.bottom, 6)
+                    ZStack {
+                        if let gm = runner.game as? Pinball {
+                            PinballBoard(game: gm, time: now)
+                            FlipperTouchLayer { side, down in runner.flipHold(side, down) }
+                            if phase == .setup || phase == .over {
+                                VStack(spacing: 6) {
+                                    if phase == .over {
+                                        Text("JÁTÉK VÉGE")
+                                            .font(.system(size: 22, weight: .bold, design: .monospaced))
+                                            .foregroundColor(Z.fg)
+                                        Text("PONT: \(Int(gm.score))")
+                                            .font(.system(size: 16, design: .monospaced))
+                                            .foregroundColor(hex("#fbd530"))
+                                        Text("Koppints az új játékhoz")
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .foregroundColor(Z.mutedFg)
+                                    } else {
+                                        Text("FLIPPER")
+                                            .font(.system(size: 22, weight: .bold, design: .monospaced))
+                                            .foregroundColor(Z.fg)
+                                        Text("Bal / jobb oldal = flipper")
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .foregroundColor(Z.mutedFg)
+                                        Text("Indítás: tartsd lenyomva, engedd el")
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .foregroundColor(Z.mutedFg)
+                                        Text("Koppints a kezdéshez")
+                                            .font(.system(size: 13, design: .monospaced))
+                                            .foregroundColor(Z.primary)
+                                    }
+                                }
+                                .padding(.horizontal, 22).padding(.vertical, 14)
+                                .background(Z.bg.opacity(0.9))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.primary, lineWidth: 2))
+                                .allowsHitTesting(false)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Z.bg)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Z.border, lineWidth: 2))
+            ConsoleControls(
+                onMenu: onExit,
+                over: phase == .over,
+                onTap: { runner.controlTap($0) },
+                onRelease: { runner.controlRelease($0) },
                 onDrag: { runner.controlDrag($0) },
                 onStick: { runner.stick($0, $1) },
                 onPress: { runner.press() }
@@ -706,6 +799,204 @@ struct MemoryBoard: View {
     }
 }
 
+// MARK: - Flipper
+
+/// Többujjas érintés: a tábla bal fele a bal, a jobb fele a jobb flippert tartja lenyomva.
+final class FlipperTouchUIView: UIView {
+    var onHold: ((Int, Bool) -> Void)?
+    private var sides: [UITouch: Int] = [:]
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches {
+            let s = t.location(in: self).x < bounds.width / 2 ? -1 : 1
+            sides[t] = s
+            onHold?(s, true)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches {
+            if let s = sides.removeValue(forKey: t) { onHold?(s, false) }
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touchesEnded(touches, with: event)
+    }
+}
+
+struct FlipperTouchLayer: UIViewRepresentable {
+    let onHold: (Int, Bool) -> Void
+
+    func makeUIView(context: Context) -> FlipperTouchUIView {
+        let v = FlipperTouchUIView()
+        v.isMultipleTouchEnabled = true
+        v.backgroundColor = .clear
+        v.onHold = onHold
+        return v
+    }
+
+    func updateUIView(_ v: FlipperTouchUIView, context: Context) { v.onHold = onHold }
+}
+
+private let pinTableBg = hex("#130b30")
+private let pinRim = hex("#ff5fd2")
+private let pinBumper: [Color] = [hex("#2bffff"), hex("#fbd530"), hex("#5dfd6d")]
+
+private func mixColor(_ a: (Double, Double, Double), _ b: (Double, Double, Double), _ t: Double) -> Color {
+    let k = max(0, min(1, t))
+    return Color(.sRGB, red: a.0 + (b.0 - a.0) * k, green: a.1 + (b.1 - a.1) * k, blue: a.2 + (b.2 - a.2) * k, opacity: 1)
+}
+
+private let pinBumperRGB: [(Double, Double, Double)] = [(0.169, 1.0, 1.0), (0.984, 0.835, 0.188), (0.365, 0.992, 0.427)]
+
+private let pinTablePath: Path = {
+    var p = Path()
+    p.move(to: CGPoint(x: 12, y: 180))
+    let n = 28
+    for i in 1...n {
+        let a = Double.pi + Double.pi * Double(i) / Double(n)
+        p.addLine(to: CGPoint(x: 180 + 168 * cos(a), y: 180 + 168 * sin(a)))
+    }
+    p.addLine(to: CGPoint(x: 348, y: 690)); p.addLine(to: CGPoint(x: 316, y: 690)); p.addLine(to: CGPoint(x: 316, y: 500))
+    p.addLine(to: CGPoint(x: 246, y: 592)); p.addLine(to: CGPoint(x: 246, y: 700)); p.addLine(to: CGPoint(x: 82, y: 700))
+    p.addLine(to: CGPoint(x: 82, y: 592)); p.addLine(to: CGPoint(x: 12, y: 500))
+    p.closeSubpath()
+    return p
+}()
+
+struct PinballBoard: View {
+    let game: Pinball
+    /// Az aktuális idő: ettől számítja újra a nézet a képkockát.
+    let time: Double
+
+    var body: some View {
+        Canvas { ctx, size in
+            let _ = time
+            let sc = min(size.width / PIN_W, size.height / PIN_H)
+            let ox = (size.width - PIN_W * sc) / 2
+            let oy = (size.height - PIN_H * sc) / 2
+            var c = ctx
+            c.translateBy(x: ox, y: oy)
+            c.scaleBy(x: sc, y: sc)
+            drawPinball(&c, game)
+        }
+    }
+}
+
+private func drawPinball(_ c: inout GraphicsContext, _ g: Pinball) {
+    // pálya
+    c.fill(pinTablePath, with: .color(pinTableBg))
+    c.fill(pinTablePath, with: .radialGradient(
+        Gradient(colors: [Z.primary.opacity(0.2), Z.primary.opacity(0)]),
+        center: CGPoint(x: 180, y: 330), startRadius: 0, endRadius: 260))
+    c.draw(Text("ZENITH").font(.system(size: 40, weight: .bold, design: .monospaced)).foregroundColor(Color.white.opacity(0.08)), at: CGPoint(x: 164, y: 410))
+    c.draw(Text("F L I P P E R").font(.system(size: 18, weight: .bold, design: .monospaced)).foregroundColor(Color.white.opacity(0.08)), at: CGPoint(x: 164, y: 446))
+
+    // falak, sling-ek, kapu
+    for s in g.segs {
+        var p = Path()
+        p.move(to: CGPoint(x: s.x1, y: s.y1)); p.addLine(to: CGPoint(x: s.x2, y: s.y2))
+        switch s.k {
+        case 1:
+            let fl = g.sflash[s.x1 < 150 ? 0 : 1]
+            c.stroke(p, with: .color(mixColor((0.984, 0.835, 0.188), (1, 1, 1), fl)), style: StrokeStyle(lineWidth: 7 + 3 * fl, lineCap: .round))
+        case 2:
+            c.stroke(p, with: .color(hex("#5ac8ff")), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        default:
+            c.stroke(p, with: .color(pinRim), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        }
+    }
+
+    // oszlopok és bumperek
+    for i in g.circs.indices {
+        let q = g.circs[i]
+        if q.k == 1 {
+            let col = pinBumper[i % pinBumper.count]
+            let fl = g.flash[i]
+            let lit = g.lamps[i]
+            let r = q.r * (1 + 0.12 * fl)
+            c.fill(Path(ellipseIn: CGRect(x: q.x - r - 10, y: q.y - r - 10, width: (r + 10) * 2, height: (r + 10) * 2)), with: .color(col.opacity(0.10 + 0.25 * fl)))
+            c.fill(Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: r * 2, height: r * 2)), with: .color(hex("#0b0720")))
+            c.fill(Path(ellipseIn: CGRect(x: q.x - r + 4, y: q.y - r + 4, width: (r - 4) * 2, height: (r - 4) * 2)), with: .color(col.opacity(min(1, (lit ? 0.45 : 0.16) + 0.5 * fl))))
+            c.stroke(Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: r * 2, height: r * 2)),
+                     with: .color(mixColor(pinBumperRGB[i % pinBumperRGB.count], (1, 1, 1), fl)), lineWidth: 4)
+            c.fill(Path(ellipseIn: CGRect(x: q.x - 5, y: q.y - 5, width: 10, height: 10)),
+                   with: .color(mixColor(pinBumperRGB[i % pinBumperRGB.count], (1, 1, 1), 0.6)))
+        } else {
+            let rect = CGRect(x: q.x - q.r, y: q.y - q.r, width: q.r * 2, height: q.r * 2)
+            c.fill(Path(ellipseIn: rect), with: .color(hex("#8c86a6")))
+            c.stroke(Path(ellipseIn: rect), with: .color(hex("#e6e0ff")), lineWidth: 2)
+        }
+    }
+
+    // indító: rúgó és dugattyú
+    let headY = 662 + g.charge * 22
+    var spring = Path()
+    spring.move(to: CGPoint(x: 332, y: headY))
+    var k = 0
+    var yy = headY + 4
+    while yy < 690 {
+        spring.addLine(to: CGPoint(x: k % 2 == 0 ? 324 : 340, y: yy))
+        yy += 5; k += 1
+    }
+    spring.addLine(to: CGPoint(x: 332, y: 690))
+    c.stroke(spring, with: .color(hex("#b8b2d0")), lineWidth: 2)
+    c.fill(Path(CGRect(x: 322, y: headY - 4, width: 20, height: 6)), with: .color(hex("#e6e0ff")))
+
+    // flipperek
+    for f in 0...1 {
+        let px = f == 0 ? 82.0 : 246.0
+        let py = 592.0
+        let sg = f == 0 ? 1.0 : -1.0
+        let a = g.th[f]
+        let dx = sg * cos(a)
+        let dy = sin(a)
+        let tx = px + dx * 70
+        let ty = py + dy * 70
+        let nx = -dy
+        let ny = dx
+        var body = Path()
+        body.move(to: CGPoint(x: px + nx * 9, y: py + ny * 9))
+        body.addLine(to: CGPoint(x: tx + nx * 5, y: ty + ny * 5))
+        body.addLine(to: CGPoint(x: tx - nx * 5, y: ty - ny * 5))
+        body.addLine(to: CGPoint(x: px - nx * 9, y: py - ny * 9))
+        body.closeSubpath()
+        let col = g.held[f] ? Color.white : hex("#d9ccff")
+        c.fill(body, with: .color(col))
+        c.fill(Path(ellipseIn: CGRect(x: px - 9, y: py - 9, width: 18, height: 18)), with: .color(col))
+        c.fill(Path(ellipseIn: CGRect(x: tx - 5, y: ty - 5, width: 10, height: 10)), with: .color(col))
+        c.fill(Path(ellipseIn: CGRect(x: px - 3.5, y: py - 3.5, width: 7, height: 7)), with: .color(hex("#7a5be0")))
+    }
+
+    // labda
+    if g.state != 2 {
+        c.fill(Path(ellipseIn: CGRect(x: g.bx - 10 + 3, y: g.by - 10 + 4, width: 20, height: 20)), with: .color(Color.black.opacity(0.33)))
+        c.fill(Path(ellipseIn: CGRect(x: g.bx - 10, y: g.by - 10, width: 20, height: 20)), with: .radialGradient(
+            Gradient(colors: [.white, hex("#b8c0d8"), hex("#59607e")]),
+            center: CGPoint(x: g.bx - 3.5, y: g.by - 3.5), startRadius: 0, endRadius: 13))
+    }
+
+    // indítás: erősségcsík
+    if g.state == 0 && g.started && !g.over {
+        let bw = 110.0
+        let bx0 = 164.0 - bw / 2
+        c.fill(Path(CGRect(x: bx0, y: 672, width: bw, height: 9)), with: .color(Z.secondary))
+        c.fill(Path(CGRect(x: bx0, y: 672, width: bw * g.charge, height: 9)),
+               with: .color(mixColor((0.365, 0.992, 0.427), (1, 0.37, 0.37), g.charge)))
+        c.stroke(Path(CGRect(x: bx0, y: 672, width: bw, height: 9)), with: .color(Z.primary), lineWidth: 1.5)
+        if g.charge <= 0 {
+            c.draw(Text("TARTSD LENYOMVA AZ INDÍTÁSHOZ").font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundColor(Z.fg.opacity(0.8)), at: CGPoint(x: 164, y: 662))
+        }
+    }
+
+    // üzenet
+    if g.msgT > 0 && !g.msg.isEmpty {
+        let al = min(1, g.msgT * 2)
+        c.draw(Text(g.msg).font(.system(size: 26, weight: .bold, design: .monospaced)).foregroundColor(hex("#ffd7ff").opacity(al)), at: CGPoint(x: 164, y: 380))
+    }
+}
+
 // MARK: - Fő nézet
 
 struct ZenithRootView: View {
@@ -730,7 +1021,7 @@ struct ZenithRootView: View {
             GeometryReader { geo in
                 let small = geo.size.width <= 380
                 // A memóriajátéknál szinte teljes képernyős a konzol: kisebb margó, nincs cím és jelmondat.
-                let full = selected.map { GAMES.indices.contains($0) && GAMES[$0].id == "memory" } ?? false
+                let full = selected.map { GAMES.indices.contains($0) && (GAMES[$0].id == "memory" || GAMES[$0].id == "flipper") } ?? false
                 let gap = small ? 10.0 : 12.0
                 let padX = full ? 6.0 : (small ? 8.0 : 16.0)
                 let padY = full ? 6.0 : (small ? 12.0 : 24.0)

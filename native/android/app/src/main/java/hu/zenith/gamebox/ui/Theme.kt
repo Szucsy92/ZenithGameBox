@@ -19,6 +19,7 @@ object Z {
     val Pong = Color(0xFFFF6600)
     val Space = Color(0xFF2BFFFF)
     val Jump = Color(0xFF5DFD6D)
+    val Flipper = Color(0xFFFF5FD2)
     val Term: FontFamily = FontFamily.Monospace
 }
 
@@ -30,5 +31,6 @@ fun inkOf(id: String): Color = when (id) {
     "jump" -> Z.Jump
     "snake" -> Z.Jump
     "memory" -> Z.Dino
+    "flipper" -> Z.Flipper
     else -> Z.Foreground
 }

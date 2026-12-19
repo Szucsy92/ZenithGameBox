@@ -36,4 +36,5 @@ val GAMES: List<GameDef> = listOf(
         "memory", "ZENITH MEMORY", { o -> Memory(o) },
         listOf(OptDef("size", "Size", MEMORY_SIZES.map { OptChoice(it, memorySizeLabel(it)) })),
     ),
+    GameDef("flipper", "ZENITH FLIPPER", { o -> Pinball(o) }, emptyList()),
 )

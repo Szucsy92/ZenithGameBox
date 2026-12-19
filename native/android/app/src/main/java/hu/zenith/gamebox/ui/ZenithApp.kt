@@ -88,6 +88,7 @@ import hu.zenith.gamebox.game.GameDef
 import hu.zenith.gamebox.game.GameOpts
 import hu.zenith.gamebox.game.MEMORY_DEFAULT_SIZE
 import hu.zenith.gamebox.game.Memory
+import hu.zenith.gamebox.game.Pinball
 import hu.zenith.gamebox.game.memorySizeLabel
 import hu.zenith.gamebox.game.Grid
 import hu.zenith.gamebox.game.Seg
@@ -135,7 +136,7 @@ private fun ConsolePage(
         val small = maxWidth <= 380.dp
         val playing = if (selected == null) null else GAMES.getOrNull(selected)
         // A memóriajátéknál szinte teljes képernyős a konzol: kisebb margó, nincs cím és jelmondat.
-        val full = playing?.id == "memory"
+        val full = playing?.id == "memory" || playing?.id == "flipper"
         val padT = maxOf(if (full) 6.dp else if (small) 12.dp else 24.dp, ins.calculateTopPadding())
         val padB = maxOf(if (full) 6.dp else if (small) 16.dp else 24.dp, ins.calculateBottomPadding())
         val padL = maxOf(if (full) 6.dp else if (small) 8.dp else 16.dp, ins.calculateLeftPadding(ld))
@@ -301,7 +302,7 @@ private fun GameMenu(cursor: Int, best: List<Int>, onHover: (Int) -> Unit, onPic
                 .verticalScroll(scroll, enabled = false)
                 .heightIn(min = maxHeight)
                 .padding(horizontal = 30.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
             GAMES.forEachIndexed { i, g ->
                 val sel = i == cursor
@@ -324,7 +325,7 @@ private fun GameMenu(cursor: Int, best: List<Int>, onHover: (Int) -> Unit, onPic
                         .clip(itemShape)
                         .background(Z.Background.copy(alpha = 0.88f))
                         .border(2.dp, if (sel) Z.Dino else Z.Border, itemShape)
-                        .heightIn(min = if (sel) 46.dp else 38.dp)
+                        .heightIn(min = if (sel) 44.dp else 34.dp)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -415,7 +416,7 @@ private fun ColumnScope.PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long)
 
     fun controlTap(side: Int) {
         val gm = st.game ?: return
-        if (st.phase == Phase.OVER || gm.over) {
+        if (st.phase == Phase.OVER || (gm.over && def.id != "flipper")) {
             st.phase = Phase.PLAY
             st.run += 1
             return
@@ -423,8 +424,22 @@ private fun ColumnScope.PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long)
         if (st.phase == Phase.SETUP) {
             st.phase = Phase.PLAY
             gm.start()
+            if (def.id == "flipper") return
         }
         gm.tap(floor(gm.W * (if (side < 0) 0.25 else 0.75)).toInt(), side)
+        gm.hold(side, true)
+    }
+
+    fun controlRelease(side: Int) {
+        st.game?.hold(side, false)
+    }
+
+    fun flipHold(side: Int, down: Boolean) {
+        val gm = st.game ?: return
+        if (!down) { gm.hold(side, false); return }
+        if (st.phase == Phase.OVER) { st.phase = Phase.PLAY; st.run += 1; return }
+        if (st.phase == Phase.SETUP) { st.phase = Phase.PLAY; gm.start(); return }
+        gm.hold(side, true)
     }
 
     fun controlDrag(dx: Float) {
@@ -452,6 +467,10 @@ private fun ColumnScope.PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long)
         def = def, st = st, holder = holder,
         onCard = { c, r -> memoryTap(c, r) },
         onSize = { memorySize(it) },
+        modifier = Modifier.weight(1f),
+    ) else if (def.id == "flipper") PinballScreen(
+        def = def, st = st, holder = holder,
+        onHold = { side, down -> flipHold(side, down) },
         modifier = Modifier.weight(1f),
     ) else Screen {
         Column(
@@ -558,6 +577,7 @@ private fun ColumnScope.PlayerScreen(def: GameDef, prefs: Prefs, vibrate: (Long)
         onMenu = onExit,
         over = st.phase == Phase.OVER,
         onTap = { side -> controlTap(side) },
+        onRelease = { side -> controlRelease(side) },
         onDrag = { dx -> controlDrag(dx) },
         onStick = { dx, dy ->
             val gm = st.game
@@ -632,6 +652,63 @@ private fun MemoryScreen(
                             ) {
                                 Text("KÉSZ!", color = Z.Foreground, fontSize = 22.sp, fontFamily = Z.Term, fontWeight = FontWeight.Bold)
                                 Text("Koppints az új játékhoz", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinballScreen(
+    def: GameDef,
+    st: PlayerState,
+    holder: GridHolder,
+    onHold: (Int, Boolean) -> Unit,
+    modifier: Modifier,
+) {
+    val gm = st.game as? Pinball
+    Screen(modifier = modifier.fillMaxHeight()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(def.name, color = inkOf(def.id), fontSize = 12.sp, fontFamily = Z.Term)
+            Text(
+                text = buildAnnotatedString {
+                    for (sg in st.hud) {
+                        if (sg.c != null) withStyle(SpanStyle(color = Color(sg.c))) { append(sg.t) } else append(sg.t)
+                    }
+                },
+                color = Z.Foreground, fontSize = 10.sp, fontFamily = Z.Term,
+                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (gm != null) {
+                    PinballBoard(gm, holder, onHold, Modifier.fillMaxSize())
+                    val setup = st.phase == Phase.SETUP
+                    val over = st.phase == Phase.OVER
+                    if (setup || over) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            val ps = RoundedCornerShape(16.dp)
+                            Column(
+                                modifier = Modifier
+                                    .clip(ps)
+                                    .background(Z.Background.copy(alpha = 0.9f))
+                                    .border(2.dp, Z.Primary, ps)
+                                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (over) {
+                                    Text("JÁTÉK VÉGE", color = Z.Foreground, fontSize = 22.sp, fontFamily = Z.Term, fontWeight = FontWeight.Bold)
+                                    Text("PONT: ${gm.score.toInt()}", color = Z.Accent, fontSize = 16.sp, fontFamily = Z.Term)
+                                    Text("Koppints az új játékhoz", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
+                                } else {
+                                    Text("FLIPPER", color = Z.Foreground, fontSize = 22.sp, fontFamily = Z.Term, fontWeight = FontWeight.Bold)
+                                    Text("Bal / jobb oldal = flipper", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
+                                    Text("Indítás: tartsd lenyomva, engedd el", color = Z.MutedFg, fontSize = 12.sp, fontFamily = Z.Term)
+                                    Text("Koppints a kezdéshez", color = Z.Primary, fontSize = 13.sp, fontFamily = Z.Term)
+                                }
                             }
                         }
                     }

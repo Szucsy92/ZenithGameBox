@@ -1,6 +1,6 @@
 # Zenith GameBox
 
-Retro játékkonzol hét játékkal (Bird, Dino, Pong, Space, Jump, Snake, Memory), érintéssel és húzással. Teljesen natív, internet nélkül is játszható.
+Retro játékkonzol nyolc játékkal (Bird, Dino, Pong, Space, Jump, Snake, Memory, Flipper), érintéssel és húzással. Teljesen natív, internet nélkül is játszható.
 
 ## Hivatalos alkalmazás
 

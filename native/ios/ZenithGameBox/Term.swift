@@ -138,6 +138,8 @@ class TermGame {
     func dir(_ dx: Int, _ dy: Int) {}
     /// Joystick-nyomás (kitérés nélkül felengedett koppintás).
     func press() {}
+    /// Folyamatos gombnyomás (side: -1 bal / 1 jobb; down: lenyomva / felengedve) — pl. a flippereknél.
+    func hold(_ side: Int, _ down: Bool) {}
     /// Ha igaz, a vászon koppintása közvetlenül cellára (oszlop, sor) érkezik.
     var usesTapAt: Bool { false }
     /// Ha igaz, a játékot a felület saját vásznon rajzolja (a karakterrács nem használt).
@@ -188,6 +190,7 @@ let GAMES: [GameDef] = [
     GameDef(id: "memory", name: "ZENITH MEMORY", make: { Memory($0) }, options: [
         OptDef(key: "size", label: "Size", choices: MEMORY_SIZES.map { OptChoice(value: $0, label: memorySizeLabel($0)) }),
     ]),
+    GameDef(id: "flipper", name: "ZENITH FLIPPER", make: { Pinball($0) }, options: []),
 ]
 
 func inkOf(_ id: String) -> Color {
@@ -197,6 +200,7 @@ func inkOf(_ id: String) -> Color {
     case "pong": return hex("#ff6600")
     case "space": return hex("#2bffff")
     case "jump", "snake": return hex("#5dfd6d")
+    case "flipper": return hex("#ff5fd2")
     default: return .white
     }
 }

@@ -69,6 +69,7 @@ fun ConsoleControls(
     over: Boolean = false,
     repeat: Boolean = false,
     onTap: ((Int) -> Unit)? = null,
+    onRelease: ((Int) -> Unit)? = null,
     onDrag: ((Float) -> Unit)? = null,
     onStick: ((Int, Int) -> Unit)? = null,
     onPress: (() -> Unit)? = null,
@@ -78,7 +79,7 @@ fun ConsoleControls(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TouchControl(-1, repeat, onTap, onDrag, onStick, onPress)
+        TouchControl(-1, repeat, onTap, onRelease, onDrag, onStick, onPress)
         Column(
             modifier = Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -102,7 +103,7 @@ fun ConsoleControls(
                 Text("MENÜ", color = Z.MutedFg, fontSize = 11.sp, fontFamily = Z.Term, fontWeight = FontWeight.Medium)
             }
         }
-        TouchControl(1, repeat, onTap, onDrag, onStick, onPress)
+        TouchControl(1, repeat, onTap, onRelease, onDrag, onStick, onPress)
     }
 }
 
@@ -126,12 +127,14 @@ private fun TouchControl(
     side: Int,
     repeat: Boolean,
     onTap: ((Int) -> Unit)?,
+    onRelease: ((Int) -> Unit)?,
     onDrag: ((Float) -> Unit)?,
     onStick: ((Int, Int) -> Unit)?,
     onPress: (() -> Unit)?,
 ) {
     val enabled = onTap != null || onStick != null || onPress != null
     val tapCb by rememberUpdatedState(onTap)
+    val releaseCb by rememberUpdatedState(onRelease)
     val dragCb by rememberUpdatedState(onDrag)
     val stickCb by rememberUpdatedState(onStick)
     val pressCb by rememberUpdatedState(onPress)
@@ -221,10 +224,11 @@ private fun TouchControl(
                     while (true) {
                         val event = awaitPointerEvent()
                         val ch = event.changes.firstOrNull { it.id == down.id }
-                        if (ch == null) { stopRepeat(); active = false; knobX = 0f; knobY = 0f; break }
+                        if (ch == null) { stopRepeat(); active = false; knobX = 0f; knobY = 0f; releaseCb?.invoke(side); break }
                         if (ch.changedToUpIgnoreConsumed()) {
                             stopRepeat()
                             active = false; knobX = 0f; knobY = 0f
+                            releaseCb?.invoke(side)
                             if (maxD < step) pressCb?.invoke()
                             break
                         }
